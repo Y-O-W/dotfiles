@@ -10,6 +10,7 @@ restore them: no network, and no dependence on upstream still existing.
 | Version | 1.2.3 (git tag `1.2.3`, also `plugins/obsidian/plugin.json` at that commit). Upstream has tags and releases since 1.1.0 (2026-11-11); the earlier pin was 1.0.1 at `3ccff53` |
 | License | MIT, see `LICENSE` in this folder (upstream's, unchanged) |
 | Verified | 2026-12-04: every skill below is byte-identical to upstream at the pinned commit (`diff -r` against the tarball). Upstream `main` was 4 commits ahead that day, touching only `README.md` and `plugins/obsidian/README.md` |
+| Audit | 2026-12-04, the 194 lines added between 1.0.1 and 1.2.3: no scripts or non-Markdown files in any skill folder, no credentials, no fetches. One behaviour change: `defuddle` and `knap` now tell the agent to offer `npm install -g defuddle` and `npm install -g knap` (or `npx knap`, Node 20+) when the tool is missing. It is an offer, not an automatic install, but it adds a global npm dependency the first time it is accepted. **Accepted by the owner on 2026-12-04; the skills stay unmodified.** `obsidian-cli` now says to run `obsidian help` first and not to install the unrelated npm package `obsidian-cli` |
 | Local modifications | none |
 
 Upstream moved the skills from `skills/` to `plugins/obsidian/skills/` between 1.0.1 and 1.2.3, so a path filter on `skills/` finds nothing.
