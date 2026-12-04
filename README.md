@@ -40,6 +40,9 @@ git pull --rebase && chezmoi apply   # 4. take changes from other machines
   `~/.claude/settings.json`) are lost on restore unless pulled into the source.
 - JSON files an app rewrites in its own key order (`settings.json`) are compared as data;
   order-only drift is ignored.
+- `~/.claude/settings.json` is the exception to "pull the drift": its source is a `modify_` script
+  (see [Claude Code config](#claude-code-config)), so `sync-dotfiles` writes the live file, minus
+  `autoMode`, into the tracked base instead of running `chezmoi re-add`.
 - "config file template has changed" warning: run `chezmoi init`. The template sets `sourceDir`,
   so the config keeps pointing at this repo.
 - After `brew install`/`uninstall`: `brew bundle dump --file="$HOME/.Brewfile" --force`, then
@@ -51,6 +54,9 @@ git pull --rebase && chezmoi apply   # 4. take changes from other machines
 - `gh auth login` (needed by the git credential helper and `$GITHUB_USERNAME` in `.zshrc`).
 - In this repo: `git config --local agent.protectMain true` (opts in to the
   [protect-main hook](#git-hooks); per-repo config can't be carried by chezmoi).
+- In a Claude Code session in the repo that needs it: `/auto-mode-setup`. The `autoMode` block in
+  `~/.claude/settings.json` is not tracked (see [Claude Code config](#claude-code-config)), so a
+  new machine starts without one.
 - Mac App Store apps and Rosetta are out of scope.
 
 ## Commands
@@ -175,6 +181,15 @@ the enforcement; this section and the short rule in `~/.claude/CLAUDE.md` are co
 `git push` to `main`/`master`), `CLAUDE.md` (global rules: only non-inferable ones, each with its
 reason, incident and date), `hooks/` (`epic-handoff-nudge.py`, `shell-write-guard.py`, `skill-usage-tracker.py`) and
 `skills/`.
+
+`settings.json` is built, not copied: `modify_settings.json` takes the tracked base
+`home/.chezmoitemplates/claude-settings.json` and keeps the `autoMode` block from the live file.
+The block stays out of git because Claude Code reads `autoMode` only from `~/.claude/settings.json`
+(never from a project's settings), and `/auto-mode-setup` fills it with one project's facts: org
+name, MCP server names, sensitive paths. Keep it scoped by name to that project, and keep
+`"$defaults"` in each list, or the built-in rules drop out. Edit the base by hand or with
+`bin/sync-dotfiles ~/.claude/settings.json`, never `chezmoi re-add` (it cannot update a modify
+script). A live file that is not valid JSON fails `apply` instead of being overwritten.
 
 Every personal skill and hook lives here, as plain tracked copies deployed by `chezmoi apply`.
 Claude Desktop uploads and the `synced/` cache are derived copies, not backups. Vendored

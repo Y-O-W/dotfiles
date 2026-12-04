@@ -56,19 +56,66 @@ dest="${dest:-$HOME}"
 # target are equal as data, i.e. they differ only in key order or whitespace.
 # Anything unparseable, templated, or when python3 is missing counts as *real*
 # drift, so the fallback is to show more, never less.
+#
+# A modify_ script's source is code, not data, so there the file to compare is what
+# `chezmoi cat` says the script would write (it keeps the local-only keys, see below).
 json_order_only() {
-  local rel="$1" src
+  local rel="$1" src tmp="" result=0
   [[ "$rel" == *.json ]] || return 1
   command -v python3 >/dev/null 2>&1 || return 1
   src="$(chezmoi source-path "$dest/$rel" 2>/dev/null)" || return 1
   [[ -f "$src" && "$src" != *.tmpl ]] || return 1
-  python3 - "$src" "$dest/$rel" <<'PY'
+  if [[ "$(basename "$src")" == modify_* ]]; then
+    tmp="$(mktemp)"
+    if ! chezmoi cat "$dest/$rel" </dev/null >"$tmp" 2>/dev/null; then
+      rm -f "$tmp"
+      return 1
+    fi
+    src="$tmp"
+  fi
+  python3 - "$src" "$dest/$rel" <<'PY' || result=$?
 import json, sys
 try:
     with open(sys.argv[1]) as a, open(sys.argv[2]) as b:
         sys.exit(0 if json.load(a) == json.load(b) else 1)
 except Exception:
     sys.exit(1)
+PY
+  [[ -z "$tmp" ]] || rm -f "$tmp"
+  return "$result"
+}
+
+# Pull a target whose source is a modify_ script. `chezmoi re-add` cannot update
+# one, so write the live file, minus its local-only keys, into the tracked base
+# the script builds on. Key order follows the base so the git diff shows only
+# real changes. Only ~/.claude/settings.json works this way; its `autoMode` block
+# is local-only (see home/private_dot_claude/modify_settings.json).
+pull_modify() {
+  local target="$1" rel base
+  rel="${target#"$dest"/}"
+  case "$rel" in
+    .claude/settings.json) base="$REPO_ROOT/home/.chezmoitemplates/claude-settings.json" ;;
+    *) echo "  no tracked base known for $target -- edit its modify_ script by hand." >&2
+       return 1 ;;
+  esac
+  python3 - "$base" "$target" <<'PY'
+import json, sys
+base_path, live_path = sys.argv[1:3]
+with open(base_path) as f: base = json.load(f)
+with open(live_path) as f: live = json.load(f)
+live.pop("autoMode", None)
+
+def align(live, base):
+    # Same content as `live`, keys in `base` order first, new keys after.
+    if not (isinstance(live, dict) and isinstance(base, dict)):
+        return live
+    out = {k: align(live[k], base[k]) for k in base if k in live}
+    out.update({k: v for k, v in live.items() if k not in out})
+    return out
+
+with open(base_path, "w") as f:
+    json.dump(align(live, base), f, indent=2, ensure_ascii=False)
+    f.write("\n")
 PY
 }
 
@@ -91,9 +138,15 @@ done < <(chezmoi status)
 
 pull() {
   echo "==> Pulling into the chezmoi source"
+  local src
   for target in "$@"; do
     echo "  $target"
-    chezmoi re-add "$target"
+    src="$(chezmoi source-path "$target" 2>/dev/null || true)"
+    if [[ "$(basename "$src")" == modify_* ]]; then
+      pull_modify "$target"
+    else
+      chezmoi re-add "$target"
+    fi
   done
   echo
   echo "==> Pulled in. Review before committing:"
