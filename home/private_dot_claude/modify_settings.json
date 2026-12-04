@@ -1,0 +1,23 @@
+{{- /* chezmoi:modify-template */ -}}
+{{- /*
+  ~/.claude/settings.json = the tracked base (.chezmoitemplates/claude-settings.json)
+  plus the `autoMode` block from the live file.
+
+  `autoMode` stays out of git on purpose: Claude Code only reads it from
+  ~/.claude/settings.json (never from a project's settings), and `/auto-mode-setup`
+  drafts it from one project's facts: org name, MCP servers, sensitive paths.
+  chezmoi passes the live file in as .chezmoi.stdin, so `apply` keeps whatever block
+  the machine has and a fresh machine simply starts without one.
+
+  A live file that is not valid JSON fails the apply instead of being overwritten.
+  Pull other live changes into the base with `bin/sync-dotfiles ~/.claude/settings.json`;
+  `chezmoi re-add` does not handle modify scripts.
+*/ -}}
+{{- $settings := includeTemplate "claude-settings.json" . | fromJson -}}
+{{- if .chezmoi.stdin -}}
+{{-   $live := .chezmoi.stdin | fromJson -}}
+{{-   if hasKey $live "autoMode" -}}
+{{-     $_ := set $settings "autoMode" $live.autoMode -}}
+{{-   end -}}
+{{- end -}}
+{{ $settings | toPrettyJson }}
