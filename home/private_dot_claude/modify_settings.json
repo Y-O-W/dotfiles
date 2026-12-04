@@ -20,4 +20,4 @@
 {{-     $_ := set $settings "autoMode" $live.autoMode -}}
 {{-   end -}}
 {{- end -}}
-{{ $settings | toPrettyJson }}
+{{ $settings | toPrettyJson -}}
