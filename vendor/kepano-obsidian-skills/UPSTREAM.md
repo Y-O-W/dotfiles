@@ -5,12 +5,14 @@ restore them: no network, and no dependence on upstream still existing.
 
 | | |
 |---|---|
-| Source | https://github.com/kepano/obsidian-skills (Steph Ango) |
-| Pinned commit | `3ccff5338ea700537839b21900aa5358a0402c98` (2026-09-15, "Merge pull request #143 from vladimirtsk/docs/shorten-skill-description") |
-| Version | 1.0.1 (from upstream's `.claude-plugin/plugin.json` at that commit; upstream has no git tags or releases) |
+| Source | https://github.com/obsidianmd/obsidian-skills (Obsidian; Steph Ango). Formerly `kepano/obsidian-skills`, which still redirects |
+| Pinned commit | `a53f5910cd68e7bad88ea52f2f4eb95b9aa40800` (2026-11-25, "Plugin: Add an Antigravity manifest"), the commit tagged `1.2.3` |
+| Version | 1.2.3 (git tag `1.2.3`, also `plugins/obsidian/plugin.json` at that commit). Upstream has tags and releases since 1.1.0 (2026-11-11); the earlier pin was 1.0.1 at `3ccff53` |
 | License | MIT, see `LICENSE` in this folder (upstream's, unchanged) |
-| Verified | 2026-09-28: every skill below is byte-identical to upstream at the pinned commit; the pin was also upstream's HEAD that day (0 commits ahead) |
+| Verified | 2026-12-04: every skill below is byte-identical to upstream at the pinned commit (`diff -r` against the tarball). Upstream `main` was 4 commits ahead that day, touching only `README.md` and `plugins/obsidian/README.md` |
 | Local modifications | none |
+
+Upstream moved the skills from `skills/` to `plugins/obsidian/skills/` between 1.0.1 and 1.2.3, so a path filter on `skills/` finds nothing.
 
 ## What is vendored, and where it lives
 
@@ -36,14 +38,15 @@ are **derived** from these; they are never the source.
 ## Checking for a newer upstream
 
 ```sh
-gh api repos/kepano/obsidian-skills/compare/3ccff5338ea700537839b21900aa5358a0402c98...HEAD \
-  --jq '"commits ahead: \(.ahead_by); skill files changed: \([.files[].filename | select(startswith("skills/"))] | length)"'
+gh api repos/obsidianmd/obsidian-skills/compare/a53f5910cd68e7bad88ea52f2f4eb95b9aa40800...HEAD \
+  --jq '"commits ahead: \(.ahead_by); skill files changed: \([.files[].filename | select(startswith("plugins/obsidian/skills/"))] | length)"'
 ```
 
 ## Updating the pin
 
 1. Download upstream at the new commit and diff each skill against `home/private_dot_claude/skills/<name>/`:
-   `gh api repos/kepano/obsidian-skills/tarball/<sha> > up.tgz`, extract, `diff -r`.
+   `gh api repos/obsidianmd/obsidian-skills/tarball/<sha> > up.tgz`, extract, `diff -r` against
+   `plugins/obsidian/skills/<name>/`. The README to refresh is the repo root `README.md`.
 2. Copy the changed skill files into `~/.claude/skills/<name>/`, then pull them into this repo with
    `bin/sync-dotfiles ~/.claude/skills/<name>` (a brand-new file needs `chezmoi add <file>`).
 3. Update this file: commit SHA and date, version, the verified date, and any local modification.
