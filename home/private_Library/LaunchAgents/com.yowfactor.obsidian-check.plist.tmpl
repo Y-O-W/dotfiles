@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key>
+    <string>com.yowfactor.obsidian-check</string>
+    <key>ProgramArguments</key>
+    <array>
+        <string>{{ .chezmoi.homeDir }}/.rbenv/shims/ruby</string>
+        <string>{{ .chezmoi.homeDir }}/Obsidian/03 Script/check_scheduled.rb</string>
+    </array>
+    <!-- Quarterly audit, stamp-gated (same pattern as the backup job). launchd starts
+         the runner at login and once a day; the runner reads
+         ~/.local/state/obsidian-check/last-success and exits at once unless the last
+         success is older than the start of the current quarter. A run that could not
+         execute writes no stamp, so the next trigger retries it. There is deliberately no
+         StartCalendarInterval: launchd skips a calendar run when the Mac was off. -->
+    <key>StartInterval</key>
+    <integer>86400</integer>
+    <key>RunAtLoad</key>
+    <true/>
+    <!-- The runner writes ~/Library/Logs/obsidian-check.log itself; this only keeps a
+         crash trace (ruby missing, syntax error) from being lost. -->
+    <key>StandardOutPath</key>
+    <string>/dev/null</string>
+    <key>StandardErrorPath</key>
+    <string>{{ .chezmoi.homeDir }}/Library/Logs/obsidian-check.err.log</string>
+</dict>
+</plist>

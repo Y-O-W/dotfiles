@@ -1,0 +1,22 @@
+{{ if eq .chezmoi.os "darwin" -}}
+#!/usr/bin/env bash
+# Loads the quarterly Obsidian check LaunchAgent (com.yowfactor.obsidian-check).
+# chezmoi writes the plist; this reruns when the plist changes and reloads it, so a change to
+# the schedule takes effect without a logout. Side effects: launchctl bootout and bootstrap in
+# the current GUI session, and the log directory is created if missing. Exits 0 when the plist
+# or the vault runner is not there (a machine without the vault has nothing to schedule).
+set -euo pipefail
+
+# Plist hash (reruns when the agent definition changes): {{ include "private_Library/LaunchAgents/com.yowfactor.obsidian-check.plist.tmpl" | sha256sum }}
+label="com.yowfactor.obsidian-check"
+plist="$HOME/Library/LaunchAgents/$label.plist"
+runner="$HOME/Obsidian/03 Script/check_scheduled.rb"
+
+[[ -f "$plist" && -f "$runner" ]] || exit 0
+command -v launchctl >/dev/null 2>&1 || exit 0
+
+mkdir -p "$HOME/Library/Logs"
+domain="gui/$(id -u)"
+launchctl bootout "$domain/$label" 2>/dev/null || true
+launchctl bootstrap "$domain" "$plist"
+{{ end -}}
