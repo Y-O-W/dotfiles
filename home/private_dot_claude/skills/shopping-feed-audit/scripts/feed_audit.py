@@ -20,8 +20,14 @@ Usage:
 
 mapping.json maps Google attribute names to source column names, e.g.
   {"id": "Artikelnummer", "title": "Bezeichnung", "gtin": "EAN"}
-Columns already named like Google attributes need no mapping. The optional
-key "clicks" maps a numeric performance column (not a Google attribute).
+Columns already named like Google attributes, and the standard German, English
+and French headers of Merchant Center exports ("Titel", "Prix", "Sale price"),
+are recognised without a mapping; the report lists them under "Column mapping".
+The optional key "clicks" maps a numeric performance column (not a Google
+attribute). Besides report.md and issues.csv the audit writes product_ids.txt,
+which score_audit.py uses to check that both exports cover the same products,
+and rules.json: per rule the Google issue name, help page and how well Google's
+documentation backs it (the "basis" column of the report).
 
 Enum values (availability, condition, gender, age_group) are read through a
 built-in German, French and English synonym table, so "auf Lager" counts as
@@ -38,6 +44,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import pandas as pd
@@ -108,6 +115,79 @@ APPAREL_TEXT = re.compile(r"apparel|bekleidung|clothing|shoes|schuhe|vêtement|c
                           re.IGNORECASE)
 APPAREL_IDS = {"166", "1604", "187"}
 
+# Values Google says not to submit (help page 13693497). The English entries are
+# Google's wording; the German and French entries are additions.
+BRAND_PLACEHOLDERS = {"n/a", "generic", "no brand", "does not exist",
+                      "keine marke", "ohne marke", "generisch", "unbekannt",
+                      "sans marque", "générique", "inconnu"}
+COLOR_UNUSABLE = {"multicolor", "multicolour", "various", "n/a", "women's",
+                  "mehrfarbig", "verschiedene", "bunt", "multicolore", "divers"}
+GLUED_COLORS = re.compile(r"(?:[A-Z][a-z]+){3,}")  # "RedPinkBlue": several colours in one word
+END_PUNCTUATION = set(".!?…:;)]\"'»”")
+
+# Where each rule comes from. "match" lists lower-case fragments of the Merchant
+# Center issue names the rule corresponds to, in the languages seen so far
+# (English from the help pages, German from a real export); score_audit.py uses
+# them as its default mapping. basis says how well the rule is backed:
+#   documented                        Google states the trigger
+#   documented, severity not stated   the page names the issue but no severity
+#   issue documented, threshold ours  the issue exists; the numeric threshold is our assumption
+#   proxy                             approximates an issue Google decides from image content
+#   best practice                     Google recommends it, no issue is raised
+# Rules not listed here were not checked against Google's pages ("not reviewed").
+HELP = "https://support.google.com/merchants/answer/"
+RULES: dict[str, dict] = {
+    "description/missing": {"issue": "Missing product description", "url": HELP + "12468180",
+                            "basis": "documented, severity not stated",
+                            "match": ["missing product description"]},
+    "description/too-short": {"issue": "Description text too short", "url": HELP + "6098336",
+                              "basis": "issue documented, threshold ours (Google names no minimum)",
+                              "match": ["description text too short"]},
+    "description/too-long": {"issue": "Text too long", "url": HELP + "14989281",
+                             "basis": "documented, severity not stated", "match": ["text too long"]},
+    "title/too-long": {"issue": "Text too long", "url": HELP + "14989281",
+                       "basis": "documented, severity not stated", "match": ["text too long"]},
+    "description/no-end-punctuation": {"issue": "", "url": HELP + "6098336", "basis": "best practice",
+                                       "match": []},
+    "title/excessive-caps": {"issue": "Excessive capitalization", "url": HELP + "13693497",
+                             "basis": "issue documented, threshold ours (Google names none)",
+                             "match": ["excessive capitalization"]},
+    "title/too-short": {"issue": "", "url": HELP + "7052112", "basis": "best practice", "match": []},
+    "gtin/invalid": {"issue": "Invalid value (GTIN) and related", "url": HELP + "13693497",
+                     "basis": "documented",
+                     "match": ["invalid value (gtin)", "invalid value [gtin]", "gtin not correct length",
+                               "incorrect identifier", "incorrect product identifier"]},
+    "gtin/no-identifier": {"issue": "Missing IDs (GTIN or MPN and brand)", "url": HELP + "13693497",
+                           "basis": "documented", "match": ["missing ids"]},
+    "brand/missing": {"issue": "Missing value: brand", "url": HELP + "13693497", "basis": "documented",
+                      "match": ["missing value: brand", "missing value [brand]"]},
+    "brand/placeholder-value": {"issue": "", "url": HELP + "13693497",
+                                "basis": "documented guidance", "match": []},
+    "color/apparel-missing": {"issue": "Missing value: color", "url": HELP + "13693497",
+                              "basis": "documented, severity not stated",
+                              "match": ["missing value: color", "missing value [color]"]},
+    "size/apparel-missing": {"issue": "Missing value: size", "url": HELP + "13693497",
+                             "basis": "documented, severity not stated",
+                             "match": ["missing value: size", "missing value [size]"]},
+    "gender/apparel-missing": {"issue": "Missing value: gender", "url": HELP + "13693497",
+                               "basis": "documented, severity not stated",
+                               "match": ["missing value: gender", "missing value [gender]"]},
+    "age_group/apparel-missing": {"issue": "Missing value: age group", "url": HELP + "13693497",
+                                  "basis": "documented, severity not stated",
+                                  "match": ["missing value: age group", "missing value [age group]"]},
+    "color/unusable-value": {"issue": "", "url": HELP + "13693497", "basis": "documented guidance",
+                             "match": []},
+    "image_link/placeholder-name": {"issue": "Generic image", "url": HELP + "13693497",
+                                    "basis": "proxy (file name hints at a placeholder)",
+                                    "match": ["generic image"]},
+    "image_link/shared-image": {"issue": "Generic image", "url": HELP + "13693497",
+                                "basis": "proxy (stock image shared by many products; also overlapped "
+                                         "97% with 'Image too small' on one real feed)",
+                                "match": ["generic image", "image too small", "bild zu klein"]},
+    "additional_image_link/few-images": {"issue": "", "url": HELP + "18353357",
+                                         "basis": "best practice", "match": []},
+}
+
 ATTRIBUTES = [
     "id", "title", "description", "link", "image_link", "additional_image_link",
     "availability", "availability_date", "price", "sale_price", "brand", "gtin", "mpn",
@@ -171,9 +251,54 @@ def norm_name(name: str) -> str:
     return str(name).strip().lower().replace(" ", "_")
 
 
-def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
+def norm_key(name: str) -> str:
+    """Header comparison key: no accents, case or punctuation ('Verfügbarkeit' = 'verfugbarkeit')."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "_", plain.lower()).strip("_")
+
+
+# Column headers of Merchant Center product exports by UI language. German is
+# seen in real exports (2026-12); English follows Google's attribute names and
+# French is best effort and unverified. The report lists every column read this
+# way ("Column mapping"); anything unrecognised goes into mapping.json.
+HEADER_ALIASES: dict[str, list[str]] = {
+    "id": ["ID", "Produkt-ID", "Artikel-ID", "Product ID", "Item ID", "ID produit", "ID du produit"],
+    "title": ["Titel", "Produkttitel", "Title", "Product title", "Titre", "Titre du produit"],
+    "description": ["Beschreibung", "Description"],
+    "link": ["Produkt Url", "Produkt-URL", "Link", "Product URL", "Product link", "URL du produit", "Lien"],
+    "image_link": ["Bild Link", "Bildlink", "Image link", "Lien de l'image", "Lien image"],
+    "additional_image_link": ["zusätzlicher Bildlink", "Additional image link",
+                              "Lien d'image supplémentaire"],
+    "availability": ["Verfügbarkeit", "Availability", "Disponibilité"],
+    "availability_date": ["Verfügbarkeitsdatum", "Availability date", "Date de disponibilité"],
+    "price": ["Preis", "Price", "Prix"],
+    "sale_price": ["Sonderangebotspreis", "Sale price", "Prix soldé", "Prix promotionnel"],
+    "brand": ["Marke", "Brand", "Marque"],
+    "condition": ["Zustand", "Condition", "État"],
+    "google_product_category": ["Google Produktkategorie", "Google-Produktkategorie",
+                                "Google product category", "Catégorie de produits Google",
+                                "Catégorie de produit Google"],
+    "product_type": ["Produkttyp", "Product type", "Type de produit"],
+    "shipping": ["Versand(Land:Preis)", "Versand", "Shipping", "Livraison"],
+    "color": ["Farbe", "Color", "Colour", "Couleur"],
+    "size": ["Größe", "Size", "Taille"],
+    "gender": ["Geschlecht", "Gender", "Genre", "Sexe"],
+    "age_group": ["Altersgruppe", "Age group", "Tranche d'âge"],
+    "material": ["Material", "Matériau", "Matière"],
+    "pattern": ["Muster", "Pattern", "Motif"],
+    "clicks": ["Alle Klicks", "Klicks", "All clicks", "Clicks", "Tous les clics", "Clics"],
+}
+for _n in range(5):
+    HEADER_ALIASES[f"custom_label_{_n}"] = [f"{p} {_n}" for p in (
+        "Benutzerdefiniertes Label", "Custom label", "Libellé personnalisé", "Étiquette personnalisée")]
+ALIAS_LOOKUP = {norm_key(s): attr for attr, names in HEADER_ALIASES.items() for s in names}
+
+
+def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
+    """Rename columns to Google attributes: mapping.json first, then known header spellings."""
     known = set(ATTRIBUTES) | set(EXTRA_COLUMNS)
     cols: dict[str, pd.Series] = {}
+    recognised: list[tuple[str, str]] = []
     for attr, src in mapping.items():
         if attr not in known:
             print(f"warning: mapping key '{attr}' is not a known attribute (typo?)", file=sys.stderr)
@@ -185,13 +310,15 @@ def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
     for c in df.columns:
         if c in mapped_sources:
             continue
-        name = norm_name(c)
+        alias = ALIAS_LOOKUP.get(norm_key(c))
+        name = alias or norm_name(c)
         if name in cols:
-            print(f"warning: column {c!r} collides with mapped attribute '{name}'; dropped",
-                  file=sys.stderr)
+            print(f"warning: column {c!r} collides with attribute '{name}'; dropped", file=sys.stderr)
             continue
         cols[name] = df[c]
-    return pd.DataFrame(cols)
+        if alias and alias != norm_name(c):
+            recognised.append((str(c), alias))
+    return pd.DataFrame(cols), recognised
 
 
 def gtin_valid(value: str) -> tuple[bool, str]:
@@ -351,7 +478,8 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
         add(ln > MAX_TITLE, "title", "error", "too-long", ln.astype(str) + f" > {MAX_TITLE} chars")
         add(ne & (ln < MIN_TITLE_RECOMMENDED), "title", "warning", "too-short",
             ln.astype(str) + f" < {MIN_TITLE_RECOMMENDED} chars")
-        add(ne & caps_title(t), "title", "error", "excessive-caps", "mostly capital letters")
+        # Google lists excessive capitalization as a warning, with no threshold.
+        add(ne & caps_title(t), "title", "warning", "excessive-caps", "mostly capital letters")
         promo = find_promo(t)
         add(promo.notna(), "title", "error", "promotional-text", promo)
         dup = tl.groupby(tl).transform("size")
@@ -381,6 +509,8 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
             ln.astype(str) + f" > {MAX_DESCRIPTION} chars")
         add(ne & (ln < MIN_DESCRIPTION_RECOMMENDED), "description", "warning", "too-short",
             ln.astype(str) + f" < {MIN_DESCRIPTION_RECOMMENDED} chars")
+        add(ne & ~d.str[-1:].isin(END_PUNCTUATION), "description", "opportunity", "no-end-punctuation",
+            "does not end with a punctuation mark (Google guidance)")
         add(has_html(d), "description", "warning", "html", "contains HTML tags")
         promo = find_promo(d)
         add(promo.notna(), "description", "warning", "promotional-text", promo)
@@ -449,6 +579,12 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
     add(n_shared > 1, "gtin", "warning", "shared",
         "GTIN on " + n_shared.astype(int).astype(str) + " products/groups")
     add(s("brand") == "", "brand", "warning", "missing", "brand missing (limited performance)")
+    add(s("brand").str.lower().isin(BRAND_PLACEHOLDERS), "brand", "warning", "placeholder-value",
+        s("brand"))
+    if "color" in has:
+        c = s("color")
+        add((c != "") & (c.str.lower().isin(COLOR_UNUSABLE) | c.str.contains(GLUED_COLORS)),
+            "color", "warning", "unusable-value", c)
     no_ident = s("identifier_exists").str.lower().isin({"no", "false"})
     add(~has_gt & (s("mpn") == "") & ~no_ident, "gtin", "warning", "no-identifier",
         "no gtin/mpn; set identifier_exists=no only if the product truly has none")
@@ -530,8 +666,12 @@ def clean(text: object, limit: int = 40) -> str:
 
 
 def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
+                 recognised: list[tuple[str, str]],
                  nums: dict[str, pd.Series], out: Path, source: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    (out / "rules.json").write_text(json.dumps(RULES, ensure_ascii=False, indent=1), encoding="utf-8")
+    ids = col(df, "id")  # lets score_audit.py check that both exports cover the same products
+    ids[ids != ""].drop_duplicates().to_csv(out / "product_ids.txt", index=False, header=False)
     order = issues.severity.map(SEVERITY_ORDER)
     issues.assign(_s=order).sort_values(["_s", "attribute", "code"], kind="stable") \
         .drop(columns="_s").to_csv(out / "issues.csv", index=False)
@@ -546,16 +686,25 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
         part = issues[issues.severity == sev]
         affected = part.loc[part.id != "*", "id"].nunique()
         lines += [f"## {LABELS[sev]} ({affected} products, {pct(affected):.1f}%)", "",
-                  "| attribute | code | products | % | examples (id: detail) |", "|---|---|---|---|---|"]
+                  "| attribute | code | products | % | basis | examples (id: detail) |",
+                  "|---|---|---|---|---|---|"]
         for (attr, code), grp in part.groupby(["attribute", "code"]):
             cnt = grp.id.nunique()
             ex = "; ".join(f"{clean(i, 30)}: {clean(d)}" for i, d in zip(grp.id.head(3), grp.detail.head(3)))
-            lines.append(f"| {attr} | {code} | {cnt} | {pct(cnt):.1f} | {ex} |")
+            basis = RULES.get(f"{attr}/{code}", {}).get("basis", "not reviewed")
+            lines.append(f"| {attr} | {code} | {cnt} | {pct(cnt):.1f} | {basis} | {ex} |")
         lines.append("")
+    lines += ["Basis: how Google's own pages back each rule (see `rules.json` for the issue names and links). "
+              "`not reviewed` means no Google page was checked for that rule.", ""]
     if notes:
         lines += ["## Value normalization", "",
                   "Localized values read as Google enum values (built-in table plus value_maps):", ""]
         lines += [f"- {clean(x, 120)}" for x in notes] + [""]
+    if recognised:
+        lines += ["## Column mapping", "",
+                  "Columns recognised by their header (German, English or French Merchant Center "
+                  "spelling) without a mapping.json entry. Check them:", ""]
+        lines += [f"- `{clean(src, 60)}` read as `{attr}`" for src, attr in recognised] + [""]
     lines += ["## Attribute coverage", "", "| attribute | filled | % |", "|---|---|---|"]
     lines += [f"| {a} | {f} | {p:.1f} |" for a, f, p in coverage(df)]
     lines += ["", "## Business signals", ""] + [f"- {x}" for x in business_signals(df, nums)]
@@ -581,10 +730,10 @@ def main() -> int:
     df = load(a.export, a.sep, a.sheet, a.encoding)
     mapping: dict = json.loads(a.mapping.read_text(encoding="utf-8")) if a.mapping else {}
     overrides = mapping.pop("value_maps", {})
-    df = apply_mapping(df, mapping)
+    df, recognised = apply_mapping(df, mapping)
     nums = {name: numeric(col(df, name)) for name in ("price", "sale_price", "cost_of_goods_sold")}
     issues, notes = audit(df, nums, build_enum_tables(overrides))
-    write_report(df, issues, notes, nums, a.out, a.export.name)
+    write_report(df, issues, notes, recognised, nums, a.out, a.export.name)
     sev = issues.severity.value_counts()
     print(f"{len(df)} products, {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, "
           f"{sev.get('opportunity', 0)} opportunities in {time.perf_counter() - start:.0f}s "
