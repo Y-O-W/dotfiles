@@ -6,6 +6,7 @@
 #   - Ruby patch bump within the currently pinned minor line (e.g. 3.3.5 -> 3.3.12)
 #   - Homebrew formula/cask upgrades (brew bundle install --upgrade). Unpinned formulae
 #     such as node take major versions too; versioned ones (postgresql@17) stay on their line.
+#   - oh-my-zsh custom plugins (zsh-autosuggestions, zsh-syntax-highlighting), fast-forward only
 #
 # Reported only, never applied automatically -- these need a human decision:
 #   - Ruby minor/major line changes (gem native-extension compatibility)
@@ -54,7 +55,7 @@ echo "==> PostgreSQL"
 pinned_pg_majors="$(grep -oE 'postgresql@[0-9]+' "$BREWFILE" | sort -u)"
 latest_pg_major="$(brew search '/^postgresql@[0-9]+$/' 2>/dev/null | grep -oE '[0-9]+' | sort -n | tail -1)"
 echo "  pinned: $(echo "$pinned_pg_majors" | tr '\n' ' ') | latest major available: postgresql@${latest_pg_major}"
-if ! echo "$pinned_pg_majors" | grep -q "postgresql@${latest_pg_major}\$"; then
+if ! grep -q "postgresql@${latest_pg_major}\$" <<<"$pinned_pg_majors"; then
   echo "  NOTE: postgresql@${latest_pg_major} exists and isn't pinned. Moving to a new major version needs" \
        "pg_upgrade or a dump/restore of your databases -- do this deliberately, not via this script."
 fi
@@ -63,6 +64,33 @@ echo
 echo "==> Rails (global gem, informational only -- real version control is per-project via Bundler)"
 gem outdated 2>/dev/null | grep -w '^rails ' || echo "  global 'rails' gem is current"
 echo "  Reminder: bump per-project with 'bundle update rails --conservative' inside each app."
+echo
+
+# The run_once oh-my-zsh script clones these, and neither `omz update` nor brew updates them.
+# They live outside the repo, so nothing here is committed. --ff-only never merges or rebases:
+# a clone with local commits, no network or no clone is reported and skipped, never fatal.
+echo "==> oh-my-zsh custom plugins (git clones, fast-forward only)"
+omz_plugins="$HOME/.oh-my-zsh/custom/plugins"
+for plugin in zsh-autosuggestions zsh-syntax-highlighting; do
+  dir="$omz_plugins/$plugin"
+  # Its own .git, not `git -C "$dir" rev-parse`: ~/.oh-my-zsh is a repo itself, so a plain folder
+  # here would resolve to it and the pull would update oh-my-zsh instead of the plugin.
+  if [[ ! -e "$dir/.git" ]]; then
+    echo "  $plugin: not a git clone at $dir, skipped (chezmoi apply runs the clone script once)"
+    continue
+  fi
+  before="$(git -C "$dir" rev-parse --short HEAD)"
+  if git -C "$dir" pull --ff-only --quiet 2>/dev/null; then
+    after="$(git -C "$dir" rev-parse --short HEAD)"
+    if [[ "$before" == "$after" ]]; then
+      echo "  $plugin: already current ($after)"
+    else
+      echo "  $plugin: $before -> $after (takes effect in new shells)"
+    fi
+  else
+    echo "  $plugin: pull failed (offline or local changes), left at $before"
+  fi
+done
 echo
 
 echo "==> Refreshing the Brewfile snapshot"

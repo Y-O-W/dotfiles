@@ -220,7 +220,9 @@ python3 -m scripts.check_skill_backup --harvest   # also copy account-only skill
 ## Dev environment
 
 - `bin/update-dev-versions` bumps Ruby to the latest patch of the pinned minor line, upgrades
-  Brewfile packages, refreshes the snapshot, applies it and commits (never pushes). It only
+  Brewfile packages, fast-forwards the oh-my-zsh custom plugin clones (`zsh-autosuggestions`,
+  `zsh-syntax-highlighting`; `omz update` skips them), refreshes the snapshot, applies it and
+  commits (never pushes). It only
   reports, never applies: Ruby minor/major bumps, PostgreSQL major bumps (need `pg_upgrade` or
   dump/restore), and Rails (pinned per project).
 - **New apps** use the global Ruby pin in `home/dot_ruby-version` (existing apps keep their own
