@@ -124,6 +124,14 @@ APPAREL_IDS = {"166", "1604", "187"}
 BRAND_PLACEHOLDERS = {"n/a", "generic", "no brand", "does not exist",
                       "keine marke", "ohne marke", "generisch", "unbekannt",
                       "sans marque", "générique", "inconnu"}
+# Merchant Center recommends category-specific details in the description ("Update
+# product descriptions to add details customers search for"). Seen so far: motor
+# oil, volume. Each entry is (taxonomy path ending, detail name, pattern that counts
+# as stating it). Google's choice of products inside a category cannot be reproduced
+# from the feed text, so the rule flags the whole category and shows where the
+# detail currently appears.
+VOLUME_AMOUNT = re.compile(r"\d+(?:[.,]\d+)?\s*(?:l|lt|ltr|litres?|liters?|ml|cl)\b", re.IGNORECASE)
+KEY_DETAILS = [("Vehicle Motor Oil", "volume", VOLUME_AMOUNT)]
 COLOR_UNUSABLE = {"multicolor", "multicolour", "various", "n/a", "women's",
                   "mehrfarbig", "verschiedene", "bunt", "multicolore", "divers"}
 GLUED_COLORS = re.compile(r"(?:[A-Z][a-z]+){3,}")  # "RedPinkBlue": several colours in one word
@@ -152,6 +160,12 @@ RULES: dict[str, dict] = {
                              "basis": "documented, severity not stated", "match": ["text too long"]},
     "title/too-long": {"issue": "Text too long", "url": HELP + "14989281",
                        "basis": "documented, severity not stated", "match": ["text too long"]},
+    "description/key-detail": {
+        "issue": "Update product descriptions to add details customers search for (German export title)",
+        "url": "",
+        "basis": "proxy (category-level, motor oil volume only; Google's choice inside the category "
+                 "is not reproducible from the feed)",
+        "match": ["aktualisieren sie die produktbeschreibungen"]},
     "description/no-end-punctuation": {"issue": "", "url": HELP + "6098336", "basis": "best practice",
                                        "match": []},
     "title/excessive-caps": {"issue": "Excessive capitalization", "url": HELP + "13693497",
@@ -696,6 +710,19 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[s
     apparel = cached_map(gpc + " " + pt, lambda u: u.str.contains(APPAREL_TEXT)) | apparel_cat
     for a in ("color", "size", "gender", "age_group"):
         add(apparel & (s(a) == ""), a, "error", "apparel-missing", f"{a} required for apparel")
+
+    # category-specific key details in the description (needs the taxonomy path)
+    if cats is not None and "description" in has:
+        desc = s("description")
+        for suffix, detail, pattern in KEY_DETAILS:
+            in_cat = cats.path.fillna("").str.endswith(suffix)
+            if not in_cat.any():
+                continue
+            first = pd.Series([m.start() if (m := pattern.search(x)) else -1 for x in desc[in_cat]],
+                              index=desc[in_cat].index)
+            where = pd.Series(f"{detail} first stated at character " + first.astype(str), index=first.index)
+            where[first < 0] = f"no {detail} amount in the description"
+            add(in_cat, "description", "opportunity", "key-detail", where.reindex(idx))
 
     if not parts:
         return pd.DataFrame(columns=["id", "attribute", "severity", "code", "detail"]), notes
