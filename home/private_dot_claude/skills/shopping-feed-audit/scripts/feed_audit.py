@@ -163,8 +163,8 @@ RULES: dict[str, dict] = {
     "description/key-detail": {
         "issue": "Update product descriptions to add details customers search for (German export title)",
         "url": "",
-        "basis": "proxy (category-level, motor oil volume only; Google's choice inside the category "
-                 "is not reproducible from the feed)",
+        "basis": "proxy (category-level, motor oil volume only; no Google help page documents this "
+                 "recommendation, and its choice of products is not reproducible from the feed)",
         "match": ["aktualisieren sie die produktbeschreibungen"]},
     "description/no-end-punctuation": {"issue": "", "url": HELP + "6098336", "basis": "best practice",
                                        "match": []},
