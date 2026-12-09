@@ -20,8 +20,12 @@ Usage:
 
 mapping.json maps Google attribute names to source column names, e.g.
   {"id": "Artikelnummer", "title": "Bezeichnung", "gtin": "EAN"}
-Columns already named like Google attributes need no mapping. The optional
-key "clicks" maps a numeric performance column (not a Google attribute).
+Columns already named like Google attributes, and the standard German, English
+and French headers of Merchant Center exports ("Titel", "Prix", "Sale price"),
+are recognised without a mapping; the report lists them under "Column mapping".
+The optional key "clicks" maps a numeric performance column (not a Google
+attribute). Besides report.md and issues.csv the audit writes product_ids.txt,
+which score_audit.py uses to check that both exports cover the same products.
 
 Enum values (availability, condition, gender, age_group) are read through a
 built-in German, French and English synonym table, so "auf Lager" counts as
@@ -38,6 +42,7 @@ import json
 import re
 import sys
 import time
+import unicodedata
 from pathlib import Path
 
 import pandas as pd
@@ -171,9 +176,54 @@ def norm_name(name: str) -> str:
     return str(name).strip().lower().replace(" ", "_")
 
 
-def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
+def norm_key(name: str) -> str:
+    """Header comparison key: no accents, case or punctuation ('Verfügbarkeit' = 'verfugbarkeit')."""
+    plain = "".join(c for c in unicodedata.normalize("NFKD", str(name)) if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", "_", plain.lower()).strip("_")
+
+
+# Column headers of Merchant Center product exports by UI language. German is
+# seen in real exports (2026-12); English follows Google's attribute names and
+# French is best effort and unverified. The report lists every column read this
+# way ("Column mapping"); anything unrecognised goes into mapping.json.
+HEADER_ALIASES: dict[str, list[str]] = {
+    "id": ["ID", "Produkt-ID", "Artikel-ID", "Product ID", "Item ID", "ID produit", "ID du produit"],
+    "title": ["Titel", "Produkttitel", "Title", "Product title", "Titre", "Titre du produit"],
+    "description": ["Beschreibung", "Description"],
+    "link": ["Produkt Url", "Produkt-URL", "Link", "Product URL", "Product link", "URL du produit", "Lien"],
+    "image_link": ["Bild Link", "Bildlink", "Image link", "Lien de l'image", "Lien image"],
+    "additional_image_link": ["zusätzlicher Bildlink", "Additional image link",
+                              "Lien d'image supplémentaire"],
+    "availability": ["Verfügbarkeit", "Availability", "Disponibilité"],
+    "availability_date": ["Verfügbarkeitsdatum", "Availability date", "Date de disponibilité"],
+    "price": ["Preis", "Price", "Prix"],
+    "sale_price": ["Sonderangebotspreis", "Sale price", "Prix soldé", "Prix promotionnel"],
+    "brand": ["Marke", "Brand", "Marque"],
+    "condition": ["Zustand", "Condition", "État"],
+    "google_product_category": ["Google Produktkategorie", "Google-Produktkategorie",
+                                "Google product category", "Catégorie de produits Google",
+                                "Catégorie de produit Google"],
+    "product_type": ["Produkttyp", "Product type", "Type de produit"],
+    "shipping": ["Versand(Land:Preis)", "Versand", "Shipping", "Livraison"],
+    "color": ["Farbe", "Color", "Colour", "Couleur"],
+    "size": ["Größe", "Size", "Taille"],
+    "gender": ["Geschlecht", "Gender", "Genre", "Sexe"],
+    "age_group": ["Altersgruppe", "Age group", "Tranche d'âge"],
+    "material": ["Material", "Matériau", "Matière"],
+    "pattern": ["Muster", "Pattern", "Motif"],
+    "clicks": ["Alle Klicks", "Klicks", "All clicks", "Clicks", "Tous les clics", "Clics"],
+}
+for _n in range(5):
+    HEADER_ALIASES[f"custom_label_{_n}"] = [f"{p} {_n}" for p in (
+        "Benutzerdefiniertes Label", "Custom label", "Libellé personnalisé", "Étiquette personnalisée")]
+ALIAS_LOOKUP = {norm_key(s): attr for attr, names in HEADER_ALIASES.items() for s in names}
+
+
+def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> tuple[pd.DataFrame, list[tuple[str, str]]]:
+    """Rename columns to Google attributes: mapping.json first, then known header spellings."""
     known = set(ATTRIBUTES) | set(EXTRA_COLUMNS)
     cols: dict[str, pd.Series] = {}
+    recognised: list[tuple[str, str]] = []
     for attr, src in mapping.items():
         if attr not in known:
             print(f"warning: mapping key '{attr}' is not a known attribute (typo?)", file=sys.stderr)
@@ -185,13 +235,15 @@ def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> pd.DataFrame:
     for c in df.columns:
         if c in mapped_sources:
             continue
-        name = norm_name(c)
+        alias = ALIAS_LOOKUP.get(norm_key(c))
+        name = alias or norm_name(c)
         if name in cols:
-            print(f"warning: column {c!r} collides with mapped attribute '{name}'; dropped",
-                  file=sys.stderr)
+            print(f"warning: column {c!r} collides with attribute '{name}'; dropped", file=sys.stderr)
             continue
         cols[name] = df[c]
-    return pd.DataFrame(cols)
+        if alias and alias != norm_name(c):
+            recognised.append((str(c), alias))
+    return pd.DataFrame(cols), recognised
 
 
 def gtin_valid(value: str) -> tuple[bool, str]:
@@ -530,8 +582,11 @@ def clean(text: object, limit: int = 40) -> str:
 
 
 def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
+                 recognised: list[tuple[str, str]],
                  nums: dict[str, pd.Series], out: Path, source: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    ids = col(df, "id")  # lets score_audit.py check that both exports cover the same products
+    ids[ids != ""].drop_duplicates().to_csv(out / "product_ids.txt", index=False, header=False)
     order = issues.severity.map(SEVERITY_ORDER)
     issues.assign(_s=order).sort_values(["_s", "attribute", "code"], kind="stable") \
         .drop(columns="_s").to_csv(out / "issues.csv", index=False)
@@ -556,6 +611,11 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
         lines += ["## Value normalization", "",
                   "Localized values read as Google enum values (built-in table plus value_maps):", ""]
         lines += [f"- {clean(x, 120)}" for x in notes] + [""]
+    if recognised:
+        lines += ["## Column mapping", "",
+                  "Columns recognised by their header (German, English or French Merchant Center "
+                  "spelling) without a mapping.json entry. Check them:", ""]
+        lines += [f"- `{clean(src, 60)}` read as `{attr}`" for src, attr in recognised] + [""]
     lines += ["## Attribute coverage", "", "| attribute | filled | % |", "|---|---|---|"]
     lines += [f"| {a} | {f} | {p:.1f} |" for a, f, p in coverage(df)]
     lines += ["", "## Business signals", ""] + [f"- {x}" for x in business_signals(df, nums)]
@@ -581,10 +641,10 @@ def main() -> int:
     df = load(a.export, a.sep, a.sheet, a.encoding)
     mapping: dict = json.loads(a.mapping.read_text(encoding="utf-8")) if a.mapping else {}
     overrides = mapping.pop("value_maps", {})
-    df = apply_mapping(df, mapping)
+    df, recognised = apply_mapping(df, mapping)
     nums = {name: numeric(col(df, name)) for name in ("price", "sale_price", "cost_of_goods_sold")}
     issues, notes = audit(df, nums, build_enum_tables(overrides))
-    write_report(df, issues, notes, nums, a.out, a.export.name)
+    write_report(df, issues, notes, recognised, nums, a.out, a.export.name)
     sev = issues.severity.value_counts()
     print(f"{len(df)} products, {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, "
           f"{sev.get('opportunity', 0)} opportunities in {time.perf_counter() - start:.0f}s "
