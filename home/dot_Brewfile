@@ -2,6 +2,8 @@ tap "heroku/brew", trusted: true
 tap "supabase/tap"
 # Manage your dotfiles across multiple diverse machines, securely
 brew "chezmoi"
+# Reimplementation of ctags(1)
+brew "ctags"
 # TIFF library and utilities
 brew "libtiff"
 # Toolkit for image loading and pixel buffer manipulation
@@ -14,10 +16,6 @@ brew "git"
 brew "gitleaks"
 # Portable Foreign Function Interface library
 brew "libffi"
-# Cryptography and SSL/TLS Toolkit
-brew "openssl@3"
-# Static analysis and lint tool, for (ba)sh scripts
-brew "shellcheck"
 # Open-source, cross-platform JavaScript runtime environment
 brew "node"
 # CLI for Heroku
@@ -30,18 +28,32 @@ brew "jq"
 brew "libpq"
 # YAML Parser
 brew "libyaml"
+# Development kit for the Java programming language
+brew "openjdk"
+# Cryptography and SSL/TLS Toolkit
+brew "openssl@3"
+# Swiss-army knife of markup format conversion
+brew "pandoc"
 # Framework for layout and rendering of i18n text
 brew "pango"
+# PDF rendering library (based on the xpdf-3.0 code base)
+brew "poppler"
 # Object-relational database system
 brew "postgresql@15", restart_service: :changed
 # Object-relational database system
 brew "postgresql@17", restart_service: :changed, link: true
 # Generic syntax highlighter
 brew "pygments"
+# Python interface to Tcl/Tk
+brew "python-tk@3.14"
 # Ruby version manager
 brew "rbenv"
+# Static analysis and lint tool, for (ba)sh scripts
+brew "shellcheck"
 # Cross-shell prompt for astronauts
 brew "starship"
+# Syntax-aware linter for prose
+brew "vale"
 # Internet file retriever
 brew "wget"
 # UNIX shell (command interpreter)
@@ -50,6 +62,8 @@ brew "zsh"
 brew "supabase/tap/supabase", trusted: true
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
+# Scientific and technical publishing system built on Pandoc
+cask "quarto"
 # Move and resize windows using keyboard shortcuts or snap areas
 cask "rectangle"
 vscode "alexcvzz.vscode-sqlite"
@@ -57,15 +71,24 @@ vscode "christian-kohler.path-intellisense"
 vscode "ecmel.vscode-html-css"
 vscode "github.codespaces"
 vscode "hediet.vscode-drawio"
+vscode "kube.42header"
+vscode "mariusvanwijk-joppekoers.codam-norminette-3"
 vscode "ms-ossdata.vscode-pgsql"
+vscode "ms-python.debugpy"
+vscode "ms-python.python"
+vscode "ms-python.vscode-pylance"
+vscode "ms-python.vscode-python-envs"
+vscode "ms-vscode.cpptools"
 vscode "ms-vscode.sublime-keybindings"
 vscode "ms-vsliveshare.vsliveshare"
+vscode "quarto.quarto"
 vscode "qwtel.sqlite-viewer"
 vscode "rayhanw.erb-helpers"
 vscode "shopify.ruby-lsp"
 vscode "solomonkinard.git-blame"
 vscode "sorbet.sorbet-vscode-extension"
 vscode "vue.volar"
+uv "mistral-vibe"
 npm "@fission-ai/openspec"
 npm "@modelcontextprotocol/server-filesystem"
 npm "corepack"
