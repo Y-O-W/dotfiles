@@ -60,10 +60,13 @@ def update_counts_and_maybe_nudge(counts, skill_name):
         )
 
     return None
-    
+
 
 def main():
-    payload = json.load(sys.stdin)
+    try:
+        payload = json.load(sys.stdin)
+    except json.JSONDecodeError:
+        return 0  # never break the session over a malformed payload
     tool_input = payload.get("tool_input", {}) or {}
     skill_name = extract_skill_name(tool_input)
 
@@ -80,16 +83,17 @@ def main():
     save_counts(counts)
 
     if nudge_message:
+        # additionalContext goes to the model; systemMessage is a top-level field and is the
+        # one shown to the user (inside hookSpecificOutput it is ignored).
         print(json.dumps({
+            "systemMessage": nudge_message,
             "hookSpecificOutput": {
                 "hookEventName": "PostToolUse",
                 "additionalContext": nudge_message,
-                "systemMessage": nudge_message,
-            }
+            },
         }))
-
-    sys.exit(0)
+    return 0
 
 
 if __name__ == "__main__":
-    main()
+    sys.exit(main())

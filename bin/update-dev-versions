@@ -4,7 +4,8 @@
 #
 # Safe (applied automatically):
 #   - Ruby patch bump within the currently pinned minor line (e.g. 3.3.5 -> 3.3.12)
-#   - Homebrew formula/cask point-release upgrades (brew bundle install --upgrade)
+#   - Homebrew formula/cask upgrades (brew bundle install --upgrade). Unpinned formulae
+#     such as node take major versions too; versioned ones (postgresql@17) stay on their line.
 #
 # Reported only, never applied automatically -- these need a human decision:
 #   - Ruby minor/major line changes (gem native-extension compatibility)
@@ -45,7 +46,7 @@ if [[ "${latest_overall%.*}" != "$current_minor" ]]; then
 fi
 echo
 
-echo "==> Homebrew (formulae/casks pinned in the Brewfile, point releases only)"
+echo "==> Homebrew (everything in the Brewfile; unversioned formulae may take a major version)"
 brew bundle install --upgrade --file="$BREWFILE"
 echo
 
@@ -71,7 +72,9 @@ if ! git -C "$REPO_ROOT" diff --quiet -- "$BREWFILE"; then
 fi
 
 if ((${#changed[@]} > 0)); then
-  chezmoi apply --force "$RUBY_VERSION_FILE" >/dev/null 2>&1 || chezmoi apply
+  # Targets, not source paths: chezmoi apply takes paths under $HOME. Only these two, so the
+  # run never writes any other file on this machine.
+  chezmoi apply --force "$HOME/.ruby-version" "$HOME/.Brewfile"
   cd "$REPO_ROOT"
   git add "${changed[@]}"
   git commit -m "Bump pinned versions ($(date +%Y-%m-%d))"
