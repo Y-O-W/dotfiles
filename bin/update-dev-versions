@@ -34,6 +34,10 @@ latest_overall="$(rbenv install -l 2>/dev/null \
 echo "  pinned: $current_ruby | latest in ${current_minor}.x: ${latest_patch_in_line:-unknown} | latest overall: $latest_overall"
 
 if [[ -n "$latest_patch_in_line" && "$latest_patch_in_line" != "$current_ruby" ]]; then
+  # Install before the pin moves: ~/.ruby-version must never name a Ruby that isn't there, or
+  # rbenv fails in every directory under $HOME. A failed build stops the script here, pin untouched.
+  echo "  -> installing Ruby $latest_patch_in_line (a few minutes on first build)"
+  rbenv install --skip-existing "$latest_patch_in_line"
   echo "  -> bumping pin to $latest_patch_in_line (same minor line, safe patch update)"
   echo "$latest_patch_in_line" > "$RUBY_VERSION_FILE"
   changed+=("home/dot_ruby-version")
@@ -100,9 +104,19 @@ if ! git -C "$REPO_ROOT" diff --quiet -- "$BREWFILE"; then
 fi
 
 if ((${#changed[@]} > 0)); then
-  # Targets, not source paths: chezmoi apply takes paths under $HOME. Only these two, so the
-  # run never writes any other file on this machine.
-  chezmoi apply --force "$HOME/.ruby-version" "$HOME/.Brewfile"
+  # Targets, not source paths: chezmoi apply takes paths under $HOME. Only the files this run
+  # changed and the scripts that follow from them, so no other file on this machine is written.
+  # Applying a run_onchange_ script by name runs it and records it, so `chezmoi status` doesn't
+  # list it as pending afterwards. 20-bootstrap-ruby makes the new Ruby global and installs rails
+  # into it; 10-install-packages re-runs brew bundle (already satisfied) and the postgres port check.
+  targets=("$HOME/.ruby-version" "$HOME/.Brewfile")
+  for f in "${changed[@]}"; do
+    case "$f" in
+      home/dot_ruby-version) targets+=("$HOME/.chezmoiscripts/20-bootstrap-ruby.sh") ;;
+      home/dot_Brewfile) targets+=("$HOME/.chezmoiscripts/10-install-packages-darwin.sh") ;;
+    esac
+  done
+  chezmoi apply --force "${targets[@]}"
   cd "$REPO_ROOT"
   git add "${changed[@]}"
   git commit -m "Bump pinned versions ($(date +%Y-%m-%d))"
