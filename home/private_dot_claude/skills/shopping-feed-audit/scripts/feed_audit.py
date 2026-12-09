@@ -7,10 +7,12 @@
 
 Reads a local CSV, TSV or XLSX export (ERP, PIM, shop or an existing feed),
 maps its columns to Google attribute names, runs computational checks and
-writes two files:
+writes to --out:
 
-  <out>/issues.csv   one row per product and finding
-  <out>/report.md    aggregated findings, coverage and examples for the agent
+  report.md        aggregated findings, coverage and examples for the agent
+  issues.csv       one row per product and finding
+  rules.json       per rule: Google issue name, help page and how well Google's pages back it
+  product_ids.txt  audited product ids, so score_audit.py can check that exports line up
 
 No network access, no LLM. The agent reads report.md and interprets it.
 
@@ -18,29 +20,22 @@ Usage:
   python feed_audit.py export.csv --out audit/ [--mapping mapping.json]
                        [--sep ';'] [--sheet NAME] [--encoding cp1252]
 
-mapping.json maps Google attribute names to source column names, e.g.
+Columns: Google attribute names and the standard German, English and French
+headers of Merchant Center exports ("Titel", "Prix", "Sale price") are
+recognised; the report lists them under "Column mapping". Anything else goes
+into mapping.json, which maps Google attribute names to source column names:
   {"id": "Artikelnummer", "title": "Bezeichnung", "gtin": "EAN"}
-Columns already named like Google attributes, and the standard German, English
-and French headers of Merchant Center exports ("Titel", "Prix", "Sale price"),
-are recognised without a mapping; the report lists them under "Column mapping".
-The optional key "clicks" maps a numeric performance column (not a Google
-attribute). Besides report.md and issues.csv the audit writes product_ids.txt,
-which score_audit.py uses to check that both exports cover the same products,
-and rules.json: per rule the Google issue name, help page and how well Google's
-documentation backs it (the "basis" column of the report).
+Reserved keys: "clicks" (a numeric performance column) and "value_maps".
 
-Everything the script reports is in English (US): headers become Google
-attribute names, enum values become Google values, and google_product_category
-is resolved through the bundled Google taxonomy (data/taxonomy-*.txt, see
-SKILL.md) from an id or an English, German or French path to the English path.
-Only the feed's own content (titles, descriptions, product_type, brands) keeps
-its language.
-
-Enum values (availability, condition, gender, age_group) are read through a
-built-in German, French and English synonym table, so "auf Lager" counts as
-in_stock. Add or override entries with a reserved "value_maps" key:
+Language: everything reported is English (US). Enum values (availability,
+condition, gender, age_group) are read through a built-in German, French and
+English synonym table, so "auf Lager" counts as in_stock; add spellings with
   {"value_maps": {"availability": {"verfügbar": "in_stock"}}}
-Every translated value is listed in the report under "Value normalization".
+google_product_category is resolved through the bundled Google taxonomy
+(data/taxonomy-*.txt, see SKILL.md) from an id or an English, German or French
+path to the English path. Every translation is listed in the report ("Value
+normalization"). Only the feed's own content (titles, descriptions,
+product_type, brands) keeps its language.
 
 Rule thresholds reflect the Merchant Center spec as of 2026-12.
 """
@@ -56,7 +51,8 @@ from pathlib import Path
 
 import pandas as pd
 
-# --- spec values (Google product data specification, as of 2026-12) --------
+# === Constants: spec values and word lists ==================================
+# Google product data specification, as of 2026-12.
 MAX_ID = 50
 MAX_TITLE = 150
 MAX_DESCRIPTION = 5000
@@ -116,8 +112,9 @@ PROMO_HINTS = ["free ", "kostenlos", "versandkosten", "gratis", "sale", "rabatt"
 HTML_PATTERN = re.compile(r"<[a-zA-Z/][^>]*>")
 PLACEHOLDER_NAME = re.compile(r"placeholder|no[-_ ]?image|coming[-_ ]?soon|dummy|image[-_ ]?missing",
                               re.IGNORECASE)
-# Text hints plus top-level numeric google_product_category IDs. Subcategory IDs
-# (e.g. shirts) are not covered: the script has no taxonomy file.
+# Apparel is detected through the taxonomy ancestor "Apparel & Accessories"; these
+# text hints cover feeds whose category is missing or unresolved. The top-level ids
+# are the fallback when the taxonomy files are missing.
 APPAREL_TEXT = re.compile(r"apparel|bekleidung|clothing|shoes|schuhe|vêtement|chaussure|habillement",
                           re.IGNORECASE)
 APPAREL_IDS = {"166", "1604", "187"}
@@ -132,6 +129,7 @@ COLOR_UNUSABLE = {"multicolor", "multicolour", "various", "n/a", "women's",
 GLUED_COLORS = re.compile(r"(?:[A-Z][a-z]+){3,}")  # "RedPinkBlue": several colours in one word
 END_PUNCTUATION = set(".!?…:;)]\"'»”")
 
+# === Constants: rule provenance (written to rules.json) ======================
 # Where each rule comes from. "match" lists lower-case fragments of the Merchant
 # Center issue names the rule corresponds to, in the languages seen so far
 # (English from the help pages, German from a real export); score_audit.py uses
@@ -201,6 +199,7 @@ RULES: dict[str, dict] = {
                                         "basis": "best practice", "match": []},
 }
 
+# === Constants: attributes, headers, paths ===================================
 ATTRIBUTES = [
     "id", "title", "description", "link", "image_link", "additional_image_link",
     "availability", "availability_date", "price", "sale_price", "brand", "gtin", "mpn",
@@ -211,12 +210,51 @@ ATTRIBUTES = [
     "custom_label_4", "video_link",
 ]
 EXTRA_COLUMNS = ["clicks"]  # not Google attributes; used for business signals only
+
+# Column headers of Merchant Center product exports by UI language. German is
+# seen in real exports (2026-12); English follows Google's attribute names and
+# French is best effort and unverified. The report lists every column read this
+# way ("Column mapping"); anything unrecognised goes into mapping.json.
+HEADER_ALIASES: dict[str, list[str]] = {
+    "id": ["ID", "Produkt-ID", "Artikel-ID", "Product ID", "Item ID", "ID produit", "ID du produit"],
+    "title": ["Titel", "Produkttitel", "Title", "Product title", "Titre", "Titre du produit"],
+    "description": ["Beschreibung", "Description"],
+    "link": ["Produkt Url", "Produkt-URL", "Link", "Product URL", "Product link", "URL du produit", "Lien"],
+    "image_link": ["Bild Link", "Bildlink", "Image link", "Lien de l'image", "Lien image"],
+    "additional_image_link": ["zusätzlicher Bildlink", "Additional image link",
+                              "Lien d'image supplémentaire"],
+    "availability": ["Verfügbarkeit", "Availability", "Disponibilité"],
+    "availability_date": ["Verfügbarkeitsdatum", "Availability date", "Date de disponibilité"],
+    "price": ["Preis", "Price", "Prix"],
+    "sale_price": ["Sonderangebotspreis", "Sale price", "Prix soldé", "Prix promotionnel"],
+    "brand": ["Marke", "Brand", "Marque"],
+    "condition": ["Zustand", "Condition", "État"],
+    "google_product_category": ["Google Produktkategorie", "Google-Produktkategorie",
+                                "Google product category", "Catégorie de produits Google",
+                                "Catégorie de produit Google"],
+    "product_type": ["Produkttyp", "Product type", "Type de produit"],
+    "shipping": ["Versand(Land:Preis)", "Versand", "Shipping", "Livraison"],
+    "color": ["Farbe", "Color", "Colour", "Couleur"],
+    "size": ["Größe", "Size", "Taille"],
+    "gender": ["Geschlecht", "Gender", "Genre", "Sexe"],
+    "age_group": ["Altersgruppe", "Age group", "Tranche d'âge"],
+    "material": ["Material", "Matériau", "Matière"],
+    "pattern": ["Muster", "Pattern", "Motif"],
+    "clicks": ["Alle Klicks", "Klicks", "All clicks", "Clicks", "Tous les clics", "Clics"],
+}
+for _n in range(5):
+    HEADER_ALIASES[f"custom_label_{_n}"] = [f"{p} {_n}" for p in (
+        "Benutzerdefiniertes Label", "Custom label", "Libellé personnalisé", "Étiquette personnalisée")]
+
 DATA_DIR = Path(__file__).resolve().parent / "data"
 CANONICAL_TAXONOMY = "taxonomy-en-US.txt"
 
 SEVERITY_ORDER = {"error": 0, "warning": 1, "opportunity": 2}
 LABELS = {"error": "Errors (disapproval risk)", "warning": "Warnings (limited performance)",
           "opportunity": "Opportunities"}
+
+
+# === Input: loading, column mapping, enum tables ============================
 
 
 def build_enum_tables(overrides: dict[str, dict[str, str]]) -> dict[str, dict[str, str]]:
@@ -272,40 +310,6 @@ def norm_key(name: str) -> str:
     return re.sub(r"[^a-z0-9]+", "_", plain.lower()).strip("_")
 
 
-# Column headers of Merchant Center product exports by UI language. German is
-# seen in real exports (2026-12); English follows Google's attribute names and
-# French is best effort and unverified. The report lists every column read this
-# way ("Column mapping"); anything unrecognised goes into mapping.json.
-HEADER_ALIASES: dict[str, list[str]] = {
-    "id": ["ID", "Produkt-ID", "Artikel-ID", "Product ID", "Item ID", "ID produit", "ID du produit"],
-    "title": ["Titel", "Produkttitel", "Title", "Product title", "Titre", "Titre du produit"],
-    "description": ["Beschreibung", "Description"],
-    "link": ["Produkt Url", "Produkt-URL", "Link", "Product URL", "Product link", "URL du produit", "Lien"],
-    "image_link": ["Bild Link", "Bildlink", "Image link", "Lien de l'image", "Lien image"],
-    "additional_image_link": ["zusätzlicher Bildlink", "Additional image link",
-                              "Lien d'image supplémentaire"],
-    "availability": ["Verfügbarkeit", "Availability", "Disponibilité"],
-    "availability_date": ["Verfügbarkeitsdatum", "Availability date", "Date de disponibilité"],
-    "price": ["Preis", "Price", "Prix"],
-    "sale_price": ["Sonderangebotspreis", "Sale price", "Prix soldé", "Prix promotionnel"],
-    "brand": ["Marke", "Brand", "Marque"],
-    "condition": ["Zustand", "Condition", "État"],
-    "google_product_category": ["Google Produktkategorie", "Google-Produktkategorie",
-                                "Google product category", "Catégorie de produits Google",
-                                "Catégorie de produit Google"],
-    "product_type": ["Produkttyp", "Product type", "Type de produit"],
-    "shipping": ["Versand(Land:Preis)", "Versand", "Shipping", "Livraison"],
-    "color": ["Farbe", "Color", "Colour", "Couleur"],
-    "size": ["Größe", "Size", "Taille"],
-    "gender": ["Geschlecht", "Gender", "Genre", "Sexe"],
-    "age_group": ["Altersgruppe", "Age group", "Tranche d'âge"],
-    "material": ["Material", "Matériau", "Matière"],
-    "pattern": ["Muster", "Pattern", "Motif"],
-    "clicks": ["Alle Klicks", "Klicks", "All clicks", "Clicks", "Tous les clics", "Clics"],
-}
-for _n in range(5):
-    HEADER_ALIASES[f"custom_label_{_n}"] = [f"{p} {_n}" for p in (
-        "Benutzerdefiniertes Label", "Custom label", "Libellé personnalisé", "Étiquette personnalisée")]
 ALIAS_LOOKUP = {norm_key(s): attr for attr, names in HEADER_ALIASES.items() for s in names}
 
 
@@ -334,6 +338,9 @@ def apply_mapping(df: pd.DataFrame, mapping: dict[str, str]) -> tuple[pd.DataFra
         if alias and alias != norm_name(c):
             recognised.append((str(c), alias))
     return pd.DataFrame(cols), recognised
+
+
+# === Value parsing ===========================================================
 
 
 def gtin_valid(value: str) -> tuple[bool, str]:
@@ -382,6 +389,9 @@ def mostly_upper(title: str) -> bool:
     return len(letters) > 8 and sum(c.isupper() for c in letters) / len(letters) > 0.6
 
 
+# === Column-wide helpers (regexes run only on prefiltered rows) ==============
+
+
 def col(df: pd.DataFrame, name: str) -> pd.Series:
     """Stripped text column; all-empty when the export lacks it."""
     if name in df.columns:
@@ -423,6 +433,9 @@ def cached_map(series: pd.Series, fn) -> pd.Series:
     """Apply fn to the distinct values only (categories repeat across 100k+ rows)."""
     uniq = series.drop_duplicates()
     return series.map(dict(zip(uniq, fn(uniq))))
+
+
+# === Google product taxonomy =================================================
 
 
 def norm_path(path: str) -> str:
@@ -469,6 +482,9 @@ def categories(gpc: pd.Series, english: dict[str, str], reverse: dict[str, str])
     cid = cached_map(gpc, lambda u: u.map(resolve))
     path = cid.map(english)
     return pd.DataFrame({"cid": cid, "path": path, "depth": path.str.count(">") + 1})
+
+
+# === Checks ==================================================================
 
 
 def shared_count(key: pd.Series, group: pd.Series, mask: pd.Series) -> pd.Series:
@@ -686,6 +702,9 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[s
     return pd.concat(parts, ignore_index=True), notes
 
 
+# === Report ==================================================================
+
+
 def coverage(df: pd.DataFrame) -> list[tuple[str, int, float]]:
     n = len(df)
     out = []
@@ -796,6 +815,9 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
               "Candidates for product_detail, product_highlight, custom labels or title building:", "",
               ", ".join(f"`{clean(c, 60)}`" for c in unmapped) or "None."]
     (out / "report.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
+
+
+# === CLI =====================================================================
 
 
 def main() -> int:
