@@ -29,6 +29,13 @@ which score_audit.py uses to check that both exports cover the same products,
 and rules.json: per rule the Google issue name, help page and how well Google's
 documentation backs it (the "basis" column of the report).
 
+Everything the script reports is in English (US): headers become Google
+attribute names, enum values become Google values, and google_product_category
+is resolved through the bundled Google taxonomy (data/taxonomy-*.txt, see
+SKILL.md) from an id or an English, German or French path to the English path.
+Only the feed's own content (titles, descriptions, product_type, brands) keeps
+its language.
+
 Enum values (availability, condition, gender, age_group) are read through a
 built-in German, French and English synonym table, so "auf Lager" counts as
 in_stock. Add or override entries with a reserved "value_maps" key:
@@ -186,6 +193,12 @@ RULES: dict[str, dict] = {
                                 "match": ["generic image", "image too small", "bild zu klein"]},
     "additional_image_link/few-images": {"issue": "", "url": HELP + "18353357",
                                          "basis": "best practice", "match": []},
+    "google_product_category/invalid-value": {
+        "issue": "Invalid value (Google product category)", "url": HELP + "13693497",
+        "basis": "documented",
+        "match": ["invalid value (google product category)", "invalid value [google product category]"]},
+    "google_product_category/shallow": {"issue": "", "url": HELP + "6324436",
+                                        "basis": "best practice", "match": []},
 }
 
 ATTRIBUTES = [
@@ -198,6 +211,8 @@ ATTRIBUTES = [
     "custom_label_4", "video_link",
 ]
 EXTRA_COLUMNS = ["clicks"]  # not Google attributes; used for business signals only
+DATA_DIR = Path(__file__).resolve().parent / "data"
+CANONICAL_TAXONOMY = "taxonomy-en-US.txt"
 
 SEVERITY_ORDER = {"error": 0, "warning": 1, "opportunity": 2}
 LABELS = {"error": "Errors (disapproval risk)", "warning": "Warnings (limited performance)",
@@ -410,14 +425,53 @@ def cached_map(series: pd.Series, fn) -> pd.Series:
     return series.map(dict(zip(uniq, fn(uniq))))
 
 
+def norm_path(path: str) -> str:
+    return re.sub(r"\s*>\s*", " > ", " ".join(str(path).split())).lower()
+
+
+def load_taxonomy() -> tuple[dict[str, str], dict[str, str]]:
+    """Google product taxonomy from data/taxonomy-<locale>.txt ("ID - path" lines).
+
+    Returns (id -> English path, normalized path in any bundled language -> id).
+    English (US) is the canonical language: every category is reported in it and
+    German or French paths are translated through the shared numeric id.
+    """
+    english: dict[str, str] = {}
+    reverse: dict[str, str] = {}
+    files = sorted(DATA_DIR.glob("taxonomy-*.txt"), key=lambda f: f.name != CANONICAL_TAXONOMY)
+    for f in files:
+        for line in f.read_text(encoding="utf-8").splitlines():
+            if line.startswith("#") or " - " not in line:
+                continue
+            cid, _, path = line.partition(" - ")
+            if f.name == CANONICAL_TAXONOMY:
+                english[cid.strip()] = path.strip()
+            reverse.setdefault(norm_path(path), cid.strip())
+    return english, reverse
+
+
+def categories(gpc: pd.Series, english: dict[str, str], reverse: dict[str, str]) -> pd.DataFrame:
+    """Resolve google_product_category (id, English or localized path) to id, English path, depth."""
+    def resolve(value: str):
+        if not value:
+            return None
+        if value.isascii() and value.isdigit():
+            return value if value in english else None
+        return reverse.get(norm_path(value))
+
+    cid = cached_map(gpc, lambda u: u.map(resolve))
+    path = cid.map(english)
+    return pd.DataFrame({"cid": cid, "path": path, "depth": path.str.count(">") + 1})
+
+
 def shared_count(key: pd.Series, group: pd.Series, mask: pd.Series) -> pd.Series:
     """Per row: how many distinct groups carry the same key (image or GTIN)."""
     pairs = pd.DataFrame({"k": key[mask], "g": group[mask]}).drop_duplicates()
     return key.map(pairs["k"].value_counts()).where(mask, 0).fillna(0)
 
 
-def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
-          tables: dict[str, dict[str, str]]) -> tuple[pd.DataFrame, list[str]]:
+def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[str, str]],
+          cats: pd.DataFrame | None) -> tuple[pd.DataFrame, list[str]]:
     parts: list[pd.DataFrame] = []
     notes: list[str] = []
     has = set(df.columns)
@@ -596,11 +650,25 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
     add((pt != "") & ~pt.str.contains(">"), "product_type", "opportunity", "shallow",
         "single level; use 'Broad > Specific'")
     gpc = s("google_product_category")
-    add((gpc != "") & ~gpc.str.isdigit() & (gpc.str.count(">") < 2),
-        "google_product_category", "opportunity", "shallow", "use 3+ levels or the numeric ID")
+    if cats is not None:
+        given = gpc != ""
+        add(given & cats.path.isna(), "google_product_category", "warning", "invalid-value",
+            "not in the en-US, de-DE or fr-FR taxonomy: " + gpc.str[:60])
+        add(given & (cats.depth < 3), "google_product_category", "opportunity", "shallow",
+            "depth " + cats.depth.astype("Int64").astype(str) + ": " + cats.path.fillna(""))
+        numeric_id = given & gpc.str.isdigit() & cats.path.notna()
+        localized = given & ~gpc.str.isdigit() & cats.path.notna()
+        notes.append(f"google_product_category: {int(numeric_id.sum())} numeric IDs read as English "
+                     f"paths, {int(localized.sum())} paths read as IDs, "
+                     f"{int((given & cats.path.isna()).sum())} not found in the taxonomy")
+        apparel_cat = cats.path.fillna("").str.startswith("Apparel & Accessories")
+    else:  # taxonomy files missing: text depth and the top-level ids only
+        add((gpc != "") & ~gpc.str.isdigit() & (gpc.str.count(">") < 2),
+            "google_product_category", "opportunity", "shallow", "use 3+ levels or the numeric ID")
+        apparel_cat = gpc.isin(APPAREL_IDS)
 
-    # apparel requirements (heuristic on category text and top-level IDs)
-    apparel = cached_map(gpc + " " + pt, lambda u: u.str.contains(APPAREL_TEXT)) | gpc.isin(APPAREL_IDS)
+    # apparel requirements: taxonomy ancestor "Apparel & Accessories" or category text hints
+    apparel = cached_map(gpc + " " + pt, lambda u: u.str.contains(APPAREL_TEXT)) | apparel_cat
     for a in ("color", "size", "gender", "age_group"):
         add(apparel & (s(a) == ""), a, "error", "apparel-missing", f"{a} required for apparel")
 
@@ -618,9 +686,14 @@ def coverage(df: pd.DataFrame) -> list[tuple[str, int, float]]:
     return out
 
 
-def business_signals(df: pd.DataFrame, nums: dict[str, pd.Series]) -> list[str]:
+def business_signals(df: pd.DataFrame, nums: dict[str, pd.Series],
+                     cats: pd.DataFrame | None) -> list[str]:
     """Distributions useful for custom labels, from whatever business columns exist."""
     lines = []
+    if cats is not None and cats.path.notna().any():
+        top = cats.path.value_counts().head(6).to_dict()
+        lines.append(f"Google product categories (English, from the taxonomy): {top}; "
+                     f"{int(cats.path.isna().sum())} products without a resolvable category")
     price, cost = nums["price"], nums["cost_of_goods_sold"]
     if cost.notna().any():
         margin = ((price - cost) / price.where(price > 0) * 100).dropna()
@@ -666,7 +739,7 @@ def clean(text: object, limit: int = 40) -> str:
 
 
 def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
-                 recognised: list[tuple[str, str]],
+                 recognised: list[tuple[str, str]], cats: pd.DataFrame | None,
                  nums: dict[str, pd.Series], out: Path, source: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
     (out / "rules.json").write_text(json.dumps(RULES, ensure_ascii=False, indent=1), encoding="utf-8")
@@ -707,7 +780,7 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
         lines += [f"- `{clean(src, 60)}` read as `{attr}`" for src, attr in recognised] + [""]
     lines += ["## Attribute coverage", "", "| attribute | filled | % |", "|---|---|---|"]
     lines += [f"| {a} | {f} | {p:.1f} |" for a, f, p in coverage(df)]
-    lines += ["", "## Business signals", ""] + [f"- {x}" for x in business_signals(df, nums)]
+    lines += ["", "## Business signals", ""] + [f"- {x}" for x in business_signals(df, nums, cats)]
     known = set(ATTRIBUTES) | set(EXTRA_COLUMNS)
     unmapped = [c for c in df.columns if c not in known]
     lines += ["", "## Unmapped source columns", "",
@@ -732,8 +805,12 @@ def main() -> int:
     overrides = mapping.pop("value_maps", {})
     df, recognised = apply_mapping(df, mapping)
     nums = {name: numeric(col(df, name)) for name in ("price", "sale_price", "cost_of_goods_sold")}
-    issues, notes = audit(df, nums, build_enum_tables(overrides))
-    write_report(df, issues, notes, recognised, nums, a.out, a.export.name)
+    english, reverse = load_taxonomy()
+    cats = categories(col(df, "google_product_category"), english, reverse) if english else None
+    if cats is None:
+        print(f"warning: no taxonomy files in {DATA_DIR}; category checks are reduced", file=sys.stderr)
+    issues, notes = audit(df, nums, build_enum_tables(overrides), cats)
+    write_report(df, issues, notes, recognised, cats, nums, a.out, a.export.name)
     sev = issues.severity.value_counts()
     print(f"{len(df)} products, {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, "
           f"{sev.get('opportunity', 0)} opportunities in {time.perf_counter() - start:.0f}s "
