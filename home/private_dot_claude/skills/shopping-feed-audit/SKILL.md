@@ -28,7 +28,15 @@ Turns a local product export into a prioritized optimization brief for Google Sh
    `uv run` installs pandas and openpyxl from the script's inline metadata. Without uv, use `python3` in an environment that has both. Expect about 40 seconds and 3 GB of memory per 800,000 products; run it in the background for large exports. The script reads UTF-8 and falls back to cp1252; pass `--encoding` for anything else. `.xls` is not supported: save as `.xlsx` first.
 
 4. **Read `report.md`**, then sample `issues.csv` for the top findings. Open the source rows of 5 to 10 affected products to understand each pattern.
-5. **Write `<audit>/brief.md`** with the sections below.
+5. **Score against Merchant Center (only if the client gave you a "Needs attention" export from the same feed and day).** First run the scorer without a map to list the issue names:
+
+   ```bash
+   uv run ~/.claude/skills/shopping-feed-audit/scripts/score_audit.py <audit>/issues.csv <needs-attention-export> \
+     --id-col <product id column> --issue-col <issue column> --out <audit>
+   ```
+
+   Then write `<audit>/issue_map.json`, mapping each Merchant Center issue name exactly as exported to an `attribute/code` rule from `issues.csv` (`{"Invalid value [gtin]": "gtin/invalid"}`), and run it again with `--issue-map <audit>/issue_map.json`. The mapping is your judgment: map only issues that clearly match a rule, and say which ones you were unsure about. If the export lists several issues in one cell, add `--issue-sep`. Read `score.md`: precision shows false alarms, recall shows what the script missed. Only rules Google enforces can be scored; best-practice findings (short descriptions, few images, brand position) have no counterpart.
+6. **Write `<audit>/brief.md`** with the sections below.
 
 ## The brief
 
@@ -39,5 +47,6 @@ Turns a local product export into a prioritized optimization brief for Google Sh
 5. **Custom label proposal:** use the business signals section (margin bands, price bands, stock, bestsellers, season) to propose custom_label_0 to 4, each with one dimension and a few stable values.
 6. **Unmapped columns:** which source columns could feed product_detail, product_highlight, titles or labels.
 7. **Questions for the client.**
+8. **Script accuracy (only if step 5 ran):** precision and recall per scored rule, quoted from `score.md`. Mark any rule with precision below 0.8 as unreliable in the sections above, and list the unmapped Merchant Center issues as candidate new rules.
 
 Quote numbers from `report.md` exactly. Mark any recommendation that is your judgment rather than a script finding.
