@@ -14,7 +14,7 @@
 # Creates ./<name> in the current directory, then: git init -b main, README,
 # .gitignore, LICENSE (public only, BSD-3-Clause), AGENTS.md extracted from the
 # template note, CLAUDE.md (@AGENTS.md), optional OpenSpec, first commit, then
-# `gh repo create --push` and protection for main:
+# `gh repo create --push`, auto-delete of merged PR branches, and protection for main:
 #   public   server-side ruleset (PR required, no force-push, no deletion)
 #   private  `git config --local agent.protectMain true` (the protect-main hook;
 #            GitHub Free cannot protect branches on private repos)
@@ -187,6 +187,15 @@ gh repo create "$owner/$name" "--$visibility" --source=. --remote=origin --push
 actual="$(gh repo view "$owner/$name" --json visibility -q .visibility)"
 expected="$(echo "$visibility" | tr '[:lower:]' '[:upper:]')"
 [[ "$actual" == "$expected" ]] || die "visibility is $actual, expected $expected"
+
+# Merged PR branches are deleted on GitHub; fetch.prune then drops the local remote-tracking ref.
+# A warning, not a failure: the repo exists by now and this is a convenience setting.
+if gh repo edit "$owner/$name" --delete-branch-on-merge >/dev/null; then
+  echo "Auto-delete of merged branches on."
+else
+  echo "newrepo: warning: could not turn on auto-delete of merged branches;" \
+       "run: gh repo edit $owner/$name --delete-branch-on-merge" >&2
+fi
 
 if [[ "$visibility" == public ]]; then
   apply_ruleset "$owner/$name"

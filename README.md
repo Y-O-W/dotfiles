@@ -83,7 +83,8 @@ git pull --rebase && chezmoi apply   # 4. take changes from other machines
 
 `bin/newrepo my-app --private` creates `./my-app` with a README, a baseline `.gitignore`, a LICENSE
 (public only), `AGENTS.md` extracted from the vault template note and a one-line `CLAUDE.md`, makes
-the first commit, creates the GitHub repo and protects `main`: a ruleset for public repos, the
+the first commit, creates the GitHub repo with auto-delete of merged PR branches, and protects
+`main`: a ruleset for public repos, the
 [protect-main hook](#git-hooks) for private ones. Options: `--openspec`, `--gitignore NAME`,
 `--owner OWNER`, `--local-only`; see `bin/newrepo --help`. It reads the template from
 `~/Obsidian/Template/template_agents_md.md` (override with `NEWREPO_AGENTS_TEMPLATE`).
