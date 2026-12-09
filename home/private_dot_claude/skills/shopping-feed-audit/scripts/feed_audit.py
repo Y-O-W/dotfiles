@@ -25,7 +25,9 @@ and French headers of Merchant Center exports ("Titel", "Prix", "Sale price"),
 are recognised without a mapping; the report lists them under "Column mapping".
 The optional key "clicks" maps a numeric performance column (not a Google
 attribute). Besides report.md and issues.csv the audit writes product_ids.txt,
-which score_audit.py uses to check that both exports cover the same products.
+which score_audit.py uses to check that both exports cover the same products,
+and rules.json: per rule the Google issue name, help page and how well Google's
+documentation backs it (the "basis" column of the report).
 
 Enum values (availability, condition, gender, age_group) are read through a
 built-in German, French and English synonym table, so "auf Lager" counts as
@@ -112,6 +114,79 @@ PLACEHOLDER_NAME = re.compile(r"placeholder|no[-_ ]?image|coming[-_ ]?soon|dummy
 APPAREL_TEXT = re.compile(r"apparel|bekleidung|clothing|shoes|schuhe|vêtement|chaussure|habillement",
                           re.IGNORECASE)
 APPAREL_IDS = {"166", "1604", "187"}
+
+# Values Google says not to submit (help page 13693497). The English entries are
+# Google's wording; the German and French entries are additions.
+BRAND_PLACEHOLDERS = {"n/a", "generic", "no brand", "does not exist",
+                      "keine marke", "ohne marke", "generisch", "unbekannt",
+                      "sans marque", "générique", "inconnu"}
+COLOR_UNUSABLE = {"multicolor", "multicolour", "various", "n/a", "women's",
+                  "mehrfarbig", "verschiedene", "bunt", "multicolore", "divers"}
+GLUED_COLORS = re.compile(r"(?:[A-Z][a-z]+){3,}")  # "RedPinkBlue": several colours in one word
+END_PUNCTUATION = set(".!?…:;)]\"'»”")
+
+# Where each rule comes from. "match" lists lower-case fragments of the Merchant
+# Center issue names the rule corresponds to, in the languages seen so far
+# (English from the help pages, German from a real export); score_audit.py uses
+# them as its default mapping. basis says how well the rule is backed:
+#   documented                        Google states the trigger
+#   documented, severity not stated   the page names the issue but no severity
+#   issue documented, threshold ours  the issue exists; the numeric threshold is our assumption
+#   proxy                             approximates an issue Google decides from image content
+#   best practice                     Google recommends it, no issue is raised
+# Rules not listed here were not checked against Google's pages ("not reviewed").
+HELP = "https://support.google.com/merchants/answer/"
+RULES: dict[str, dict] = {
+    "description/missing": {"issue": "Missing product description", "url": HELP + "12468180",
+                            "basis": "documented, severity not stated",
+                            "match": ["missing product description"]},
+    "description/too-short": {"issue": "Description text too short", "url": HELP + "6098336",
+                              "basis": "issue documented, threshold ours (Google names no minimum)",
+                              "match": ["description text too short"]},
+    "description/too-long": {"issue": "Text too long", "url": HELP + "14989281",
+                             "basis": "documented, severity not stated", "match": ["text too long"]},
+    "title/too-long": {"issue": "Text too long", "url": HELP + "14989281",
+                       "basis": "documented, severity not stated", "match": ["text too long"]},
+    "description/no-end-punctuation": {"issue": "", "url": HELP + "6098336", "basis": "best practice",
+                                       "match": []},
+    "title/excessive-caps": {"issue": "Excessive capitalization", "url": HELP + "13693497",
+                             "basis": "issue documented, threshold ours (Google names none)",
+                             "match": ["excessive capitalization"]},
+    "title/too-short": {"issue": "", "url": HELP + "7052112", "basis": "best practice", "match": []},
+    "gtin/invalid": {"issue": "Invalid value (GTIN) and related", "url": HELP + "13693497",
+                     "basis": "documented",
+                     "match": ["invalid value (gtin)", "invalid value [gtin]", "gtin not correct length",
+                               "incorrect identifier", "incorrect product identifier"]},
+    "gtin/no-identifier": {"issue": "Missing IDs (GTIN or MPN and brand)", "url": HELP + "13693497",
+                           "basis": "documented", "match": ["missing ids"]},
+    "brand/missing": {"issue": "Missing value: brand", "url": HELP + "13693497", "basis": "documented",
+                      "match": ["missing value: brand", "missing value [brand]"]},
+    "brand/placeholder-value": {"issue": "", "url": HELP + "13693497",
+                                "basis": "documented guidance", "match": []},
+    "color/apparel-missing": {"issue": "Missing value: color", "url": HELP + "13693497",
+                              "basis": "documented, severity not stated",
+                              "match": ["missing value: color", "missing value [color]"]},
+    "size/apparel-missing": {"issue": "Missing value: size", "url": HELP + "13693497",
+                             "basis": "documented, severity not stated",
+                             "match": ["missing value: size", "missing value [size]"]},
+    "gender/apparel-missing": {"issue": "Missing value: gender", "url": HELP + "13693497",
+                               "basis": "documented, severity not stated",
+                               "match": ["missing value: gender", "missing value [gender]"]},
+    "age_group/apparel-missing": {"issue": "Missing value: age group", "url": HELP + "13693497",
+                                  "basis": "documented, severity not stated",
+                                  "match": ["missing value: age group", "missing value [age group]"]},
+    "color/unusable-value": {"issue": "", "url": HELP + "13693497", "basis": "documented guidance",
+                             "match": []},
+    "image_link/placeholder-name": {"issue": "Generic image", "url": HELP + "13693497",
+                                    "basis": "proxy (file name hints at a placeholder)",
+                                    "match": ["generic image"]},
+    "image_link/shared-image": {"issue": "Generic image", "url": HELP + "13693497",
+                                "basis": "proxy (stock image shared by many products; also overlapped "
+                                         "97% with 'Image too small' on one real feed)",
+                                "match": ["generic image", "image too small", "bild zu klein"]},
+    "additional_image_link/few-images": {"issue": "", "url": HELP + "18353357",
+                                         "basis": "best practice", "match": []},
+}
 
 ATTRIBUTES = [
     "id", "title", "description", "link", "image_link", "additional_image_link",
@@ -403,7 +478,8 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
         add(ln > MAX_TITLE, "title", "error", "too-long", ln.astype(str) + f" > {MAX_TITLE} chars")
         add(ne & (ln < MIN_TITLE_RECOMMENDED), "title", "warning", "too-short",
             ln.astype(str) + f" < {MIN_TITLE_RECOMMENDED} chars")
-        add(ne & caps_title(t), "title", "error", "excessive-caps", "mostly capital letters")
+        # Google lists excessive capitalization as a warning, with no threshold.
+        add(ne & caps_title(t), "title", "warning", "excessive-caps", "mostly capital letters")
         promo = find_promo(t)
         add(promo.notna(), "title", "error", "promotional-text", promo)
         dup = tl.groupby(tl).transform("size")
@@ -433,6 +509,8 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
             ln.astype(str) + f" > {MAX_DESCRIPTION} chars")
         add(ne & (ln < MIN_DESCRIPTION_RECOMMENDED), "description", "warning", "too-short",
             ln.astype(str) + f" < {MIN_DESCRIPTION_RECOMMENDED} chars")
+        add(ne & ~d.str[-1:].isin(END_PUNCTUATION), "description", "opportunity", "no-end-punctuation",
+            "does not end with a punctuation mark (Google guidance)")
         add(has_html(d), "description", "warning", "html", "contains HTML tags")
         promo = find_promo(d)
         add(promo.notna(), "description", "warning", "promotional-text", promo)
@@ -501,6 +579,12 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series],
     add(n_shared > 1, "gtin", "warning", "shared",
         "GTIN on " + n_shared.astype(int).astype(str) + " products/groups")
     add(s("brand") == "", "brand", "warning", "missing", "brand missing (limited performance)")
+    add(s("brand").str.lower().isin(BRAND_PLACEHOLDERS), "brand", "warning", "placeholder-value",
+        s("brand"))
+    if "color" in has:
+        c = s("color")
+        add((c != "") & (c.str.lower().isin(COLOR_UNUSABLE) | c.str.contains(GLUED_COLORS)),
+            "color", "warning", "unusable-value", c)
     no_ident = s("identifier_exists").str.lower().isin({"no", "false"})
     add(~has_gt & (s("mpn") == "") & ~no_ident, "gtin", "warning", "no-identifier",
         "no gtin/mpn; set identifier_exists=no only if the product truly has none")
@@ -585,6 +669,7 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
                  recognised: list[tuple[str, str]],
                  nums: dict[str, pd.Series], out: Path, source: str) -> None:
     out.mkdir(parents=True, exist_ok=True)
+    (out / "rules.json").write_text(json.dumps(RULES, ensure_ascii=False, indent=1), encoding="utf-8")
     ids = col(df, "id")  # lets score_audit.py check that both exports cover the same products
     ids[ids != ""].drop_duplicates().to_csv(out / "product_ids.txt", index=False, header=False)
     order = issues.severity.map(SEVERITY_ORDER)
@@ -601,12 +686,16 @@ def write_report(df: pd.DataFrame, issues: pd.DataFrame, notes: list[str],
         part = issues[issues.severity == sev]
         affected = part.loc[part.id != "*", "id"].nunique()
         lines += [f"## {LABELS[sev]} ({affected} products, {pct(affected):.1f}%)", "",
-                  "| attribute | code | products | % | examples (id: detail) |", "|---|---|---|---|---|"]
+                  "| attribute | code | products | % | basis | examples (id: detail) |",
+                  "|---|---|---|---|---|---|"]
         for (attr, code), grp in part.groupby(["attribute", "code"]):
             cnt = grp.id.nunique()
             ex = "; ".join(f"{clean(i, 30)}: {clean(d)}" for i, d in zip(grp.id.head(3), grp.detail.head(3)))
-            lines.append(f"| {attr} | {code} | {cnt} | {pct(cnt):.1f} | {ex} |")
+            basis = RULES.get(f"{attr}/{code}", {}).get("basis", "not reviewed")
+            lines.append(f"| {attr} | {code} | {cnt} | {pct(cnt):.1f} | {basis} | {ex} |")
         lines.append("")
+    lines += ["Basis: how Google's own pages back each rule (see `rules.json` for the issue names and links). "
+              "`not reviewed` means no Google page was checked for that rule.", ""]
     if notes:
         lines += ["## Value normalization", "",
                   "Localized values read as Google enum values (built-in table plus value_maps):", ""]

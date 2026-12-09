@@ -124,6 +124,11 @@ def read_report(path: Path, a: argparse.Namespace) -> tuple[pd.DataFrame, str, s
     return out, title, filters
 
 
+def squash(text: str) -> str:
+    """Comparison form of an issue name: lower case, underscores and runs of spaces as one space."""
+    return re.sub(r"[\s_]+", " ", text.lower()).strip()
+
+
 def load_issue_map(path: Path | None) -> dict[str, list[str]]:
     if not path:
         return {}
@@ -133,13 +138,25 @@ def load_issue_map(path: Path | None) -> dict[str, list[str]]:
         for r in rules:
             if not re.fullmatch(r"[^/\s]+/[^/\s]+", r):
                 raise SystemExit(f"error: rule '{r}' for '{issue}' must look like attribute/code")
-        if issue.strip():
-            out[issue.strip().lower()] = rules
+        if squash(issue):
+            out[squash(issue)] = rules
     return out
 
 
+def load_rule_info(path: Path) -> tuple[dict[str, dict], dict[str, list[str]]]:
+    """rules.json from feed_audit.py: provenance per rule and the built-in issue name matches."""
+    if not path.exists():
+        return {}, {}
+    info = json.loads(path.read_text(encoding="utf-8"))
+    defaults: dict[str, list[str]] = {}
+    for rule, entry in info.items():
+        for term in entry.get("match", []):
+            defaults.setdefault(squash(term), []).append(rule)
+    return info, defaults
+
+
 def rules_for(issue: str, issue_map: dict[str, list[str]]) -> list[str]:
-    low = issue.lower()
+    low = squash(issue)
     found: list[str] = []
     for key, rules in issue_map.items():
         if key == low or key in low:
@@ -151,7 +168,8 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("issues", type=Path, help="issues.csv written by feed_audit.py")
     ap.add_argument("reports", type=Path, nargs="+", help="Merchant Center issue reports")
-    ap.add_argument("--issue-map", type=Path)
+    ap.add_argument("--issue-map", type=Path, help="explicit issue name to rule map; wins over rules.json")
+    ap.add_argument("--rules", type=Path, help="default: rules.json next to issues.csv")
     ap.add_argument("--out", type=Path, default=Path("audit"))
     ap.add_argument("--id-col", help="product id column; default: detected")
     ap.add_argument("--issue-col", help="column holding the issue name (long-format exports)")
@@ -169,6 +187,7 @@ def main() -> int:
     ids_path = a.product_ids or a.issues.parent / "product_ids.txt"
     known = set(ids_path.read_text(encoding="utf-8").split()) if ids_path.exists() else None
     issue_map = load_issue_map(a.issue_map)
+    rule_info, defaults = load_rule_info(a.rules or a.issues.parent / "rules.json")
 
     lines = ["# Audit score against Merchant Center", "",
              (f"Audit: {len(known)} products audited, {issues.id.nunique()} with findings."
@@ -185,7 +204,9 @@ def main() -> int:
             google_all = set(grp.id)
             google = google_all & known if known is not None else google_all
             outside = len(google_all) - len(google)
-            rules = rules_for(issue, issue_map)
+            rules, via = rules_for(issue, issue_map), "issue_map.json"
+            if not rules:
+                rules, via = rules_for(issue, defaults), "built-in (rules.json)"
             if not rules:
                 hits = issues[issues.id.isin(google)].groupby("rule").id.nunique() \
                     .sort_values(ascending=False).head(4)
@@ -200,6 +221,7 @@ def main() -> int:
                 both = google & script
                 rows.append({
                     "report": path.name, "issue": issue, "filter": filters, "rule": rule,
+                    "mapped_via": via, "basis": rule_info.get(rule, {}).get("basis", "not reviewed"),
                     "google": len(google), "not_in_audit": outside, "script": len(script),
                     "both": len(both), "google_only": len(google - script),
                     "script_only": "" if filters else len(script - google),
@@ -214,15 +236,16 @@ def main() -> int:
     if rows:
         lines += ["## Scored", "",
                   "| issue | rule | google | script | both | script only | google only | precision | recall | "
-                  "not in audit | google-only examples | script-only examples |",
-                  "|---|---|---|---|---|---|---|---|---|---|---|---|"]
+                  "not in audit | mapped via | basis | google-only examples | script-only examples |",
+                  "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|"]
         for r in rows:
             note = f" ({clean(r['filter'], 50)}; precision not meaningful)" if r["filter"] else ""
             lines.append(f"| {clean(r['issue'], 70)}{note} | {r['rule']} | {r['google']} | {r['script']} | "
                          f"{r['both']} | {'n/a' if r['script_only'] == '' else r['script_only']} | "
                          f"{r['google_only']} | "
                          f"{r['precision'] if r['precision'] != '' else 'n/a'} | {r['recall']} | "
-                         f"{r['not_in_audit']} | {r['google_only_examples']} | {r['script_only_examples']} |")
+                         f"{r['not_in_audit']} | {r['mapped_via']} | {clean(r['basis'], 90)} | "
+                         f"{r['google_only_examples']} | {r['script_only_examples']} |")
         lines.append("")
     if unmapped:
         lines += ["## Issues without a mapping", "",
