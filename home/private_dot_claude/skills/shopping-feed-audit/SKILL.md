@@ -16,8 +16,8 @@ Turns a local product export into a prioritized optimization brief for Google Sh
 
 ## Steps
 
-1. **Profile the export.** Read the header and the first 20 rows. Note the delimiter, encoding, sheet and how variants are modelled (one row per variant, or a parent with children).
-2. **Map the columns.** Write `mapping.json` in the audit folder, mapping Google attribute names to source column names (`{"id": "Artikelnummer", "gtin": "EAN"}`). Map only columns whose meaning is clear; list doubtful ones in the brief as questions for the client.
+1. **Profile the export.** Read the header and the first 20 rows only (`head -n 21`; exports can have hundreds of thousands of rows). Note the delimiter, encoding, sheet, the language of the headers and enum values, and how variants are modelled (one row per variant, or a parent with children).
+2. **Map the columns.** Write `mapping.json` in the audit folder, mapping Google attribute names to source column names (`{"id": "Artikelnummer", "gtin": "EAN"}`). Map only columns whose meaning is clear; list doubtful ones in the brief as questions for the client. A numeric performance column (clicks) can be mapped as `clicks`. German, French and English values for availability, condition, gender and age_group are read automatically; for other spellings add `"value_maps": {"availability": {"verfügbar": "in_stock"}}`. The report's "Value normalization" section lists every value that was translated: check it.
 3. **Run the script.**
 
    ```bash
@@ -25,7 +25,7 @@ Turns a local product export into a prioritized optimization brief for Google Sh
      --mapping <audit>/mapping.json --out <audit> [--sep ';'] [--sheet <name>]
    ```
 
-   `uv run` installs pandas and openpyxl from the script's inline metadata. Without uv, use `python3` in an environment that has both.
+   `uv run` installs pandas and openpyxl from the script's inline metadata. Without uv, use `python3` in an environment that has both. Expect about 40 seconds and 3 GB of memory per 800,000 products; run it in the background for large exports. The script reads UTF-8 and falls back to cp1252; pass `--encoding` for anything else. `.xls` is not supported: save as `.xlsx` first.
 
 4. **Read `report.md`**, then sample `issues.csv` for the top findings. Open the source rows of 5 to 10 affected products to understand each pattern.
 5. **Write `<audit>/brief.md`** with the sections below.
