@@ -12,7 +12,13 @@ root (set by `.chezmoiroot`); the repo is expected at `~/Developer/personal/dotf
    ```sh
    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
    ```
-3. Clone to the expected path, then install chezmoi and apply:
+3. Copy the SSH private key to `~/.ssh/id_ed25519` (it is not in this repo) and load it. The first
+   apply clones the private `brand-tokens` skill over SSH (`.chezmoiexternal.toml`), so it fails
+   without the key:
+   ```sh
+   ssh-add --apple-use-keychain ~/.ssh/id_ed25519
+   ```
+4. Clone to the expected path, then install chezmoi and apply:
    ```sh
    git clone https://github.com/Y-O-W/dotfiles.git ~/Developer/personal/dotfiles
    brew install chezmoi
@@ -21,7 +27,7 @@ root (set by `.chezmoiroot`); the repo is expected at `~/Developer/personal/dotf
    You're prompted once for your 42 login and email, your personal email and your Muhlert Digital
    email. They're stored in `~/.config/chezmoi/chezmoi.toml` and rendered into `.vimrc`,
    `.gitconfig` and `.gitconfig-muhlert`, never committed.
-4. Do the [manual steps](#manual-steps).
+5. Do the [manual steps](#manual-steps).
 
 `apply` writes the dotfiles, installs oh-my-zsh and its plugins, runs `brew bundle` on
 `~/.Brewfile` (moving `postgresql@17` to port 5433), and installs the pinned Ruby via rbenv.
@@ -50,8 +56,8 @@ git pull --rebase && chezmoi apply   # 4. take changes from other machines
 
 ### Manual steps
 
-- `ssh-add --apple-use-keychain ~/.ssh/id_ed25519` (the private key is not in this repo).
-- `gh auth login` (needed by the git credential helper and `$GITHUB_USERNAME` in `.zshrc`).
+- `gh auth login` (needed by the git credential helper and `$GITHUB_USERNAME` in `.zshrc`; `gh` is
+  installed by the first apply).
 - In this repo: `git config --local agent.protectMain true` (opts in to the
   [protect-main hook](#git-hooks); per-repo config can't be carried by chezmoi).
 - In a Claude Code session in the repo that needs it: `/auto-mode-setup`. The `autoMode` block in
