@@ -4,7 +4,9 @@ ZSH=$HOME/.oh-my-zsh
 typeset -U path
 
 # Useful oh-my-zsh plugins for Le Wagon bootcamps
-plugins=(git gitfast last-working-dir history-substring-search zsh-syntax-highlighting)
+# zsh-autosuggestions and zsh-syntax-highlighting are cloned by run_once_after_00-install-oh-my-zsh;
+# zsh-syntax-highlighting must stay last.
+plugins=(git gitfast last-working-dir history-substring-search zsh-autosuggestions zsh-syntax-highlighting)
 
 # (macOS-only) Prevent Homebrew from reporting - https://github.com/Homebrew/brew/blob/master/docs/Analytics.md
 export HOMEBREW_NO_ANALYTICS=1
@@ -23,7 +25,9 @@ source "${ZSH}/oh-my-zsh.sh"
 
 # Load rbenv if installed (to manage your Ruby versions)
 path=("$HOME/.rbenv/bin" $path) # Needed for Linux/WSL
-type -a rbenv > /dev/null && eval "$(rbenv init -)"
+# --no-rehash: rebuilding the shims costs ~110 ms per shell; rbenv already rehashes after
+# `gem install` and `rbenv install`. Run `rbenv rehash` by hand if a gem's command is missing.
+type -a rbenv > /dev/null && eval "$(rbenv init - --no-rehash zsh)"
 
 # Load pyenv (to manage your Python versions)
 export PYENV_VIRTUALENV_DISABLE_PROMPT=1
@@ -72,7 +76,10 @@ update-local-bin-path() {
   _local_bin_dirs=()
   [[ -d ./bin ]] && _local_bin_dirs+=("$PWD/bin")
   [[ -d ./node_modules/.bin ]] && _local_bin_dirs+=("$PWD/node_modules/.bin")
-  path=($_local_bin_dirs $path)
+  # Appended, never prepended: a repo you cd into must not shadow git, ls or ssh. A project
+  # command only wins when nothing global has its name; use bin/rspec or npx otherwise
+  # (`rails` needs neither: the global command hands off to the app's bin/rails).
+  path=($path $_local_bin_dirs)
 }
 add-zsh-hook chpwd update-local-bin-path
 update-local-bin-path
@@ -89,12 +96,18 @@ export EDITOR=code
 
 # Set ipdb as the default Python debugger
 export PYTHONBREAKPOINT=ipdb.set_trace
-# Cached so new shells never block on a network call; refreshes in the background
+# Cached so new shells never block on a network call. Refreshed in the background at most once a
+# day (the glob matches only a file changed in the last 24 h), and replaced only when gh succeeds,
+# so starting a shell offline keeps the old value instead of emptying the cache.
 _gh_user_cache="$HOME/.cache/gh_username"
-mkdir -p "$(dirname "$_gh_user_cache")"
-[[ -f "$_gh_user_cache" ]] && export GITHUB_USERNAME="$(<"$_gh_user_cache")"
-( gh api user --jq .login 2>/dev/null > "$_gh_user_cache" & ) &>/dev/null
-unset _gh_user_cache
+[[ -s "$_gh_user_cache" ]] && export GITHUB_USERNAME="$(<"$_gh_user_cache")"
+_gh_user_fresh=( ${~_gh_user_cache}(N.mh-24) )
+if (( ! ${#_gh_user_fresh} )); then
+  mkdir -p "${_gh_user_cache:h}"
+  ( gh api user --jq .login 2>/dev/null > "$_gh_user_cache.tmp" &&
+      mv "$_gh_user_cache.tmp" "$_gh_user_cache" & ) &>/dev/null
+fi
+unset _gh_user_cache _gh_user_fresh
 path=("$HOME/.venv/bin" "$HOME/.local/bin" $path)
 
 # Alias
