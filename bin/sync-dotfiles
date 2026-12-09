@@ -209,8 +209,9 @@ echo "==> Unmanaged files worth reviewing"
 # suggested for `chezmoi add`, let alone committed.
 # known_exceptions lists entries already deliberately left untracked (e.g.
 # ~/.claude/skills/synced, Claude Code's self-regenerating skill cache from
-# issue #14) so the report stays a short, glanceable list.
-known_exceptions='^\.claude/skills/synced$'
+# issue #14, and ~/.claude/skills/.trash, where Claude Code moves deleted
+# skills) so the report stays a short, glanceable list.
+known_exceptions='^\.claude/skills/(synced|\.trash)$'
 unmanaged="$(chezmoi unmanaged ~/.claude/skills ~/.claude/hooks | grep -vE "$known_exceptions" || true)"
 if [[ -z "$unmanaged" ]]; then
   echo "  none"
