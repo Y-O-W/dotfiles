@@ -1,258 +1,218 @@
 # Dotfiles
 
-Personal dev environment, managed with [chezmoi](https://www.chezmoi.io/). `home/` is the source
-root (set by `.chezmoiroot`); the repo is expected at `~/Developer/personal/dotfiles`.
+My macOS dev environment, managed with [chezmoi](https://www.chezmoi.io/): shell, git and its hooks,
+Homebrew, Ruby, VS Code, SSH, and Claude Code config, skills and hooks. The repo lives at
+`~/Developer/personal/dotfiles`; `home/` is the chezmoi source root (set by `.chezmoiroot`).
 
-## Setup
+[New machine](#set-up-a-new-machine) · [Daily workflow](#daily-workflow) ·
+[What's managed](#whats-managed) · [Shell](#shell) · [Git hooks](#git-hooks) ·
+[Claude Code](#claude-code) · [Dev environment](#dev-environment) ·
+[Shell scripts](#shell-scripts) · [Reference](#reference) · [History](#history-and-gotchas)
 
-### New machine
+## Set up a new machine
 
 1. `xcode-select --install` (if prompted).
 2. Install Homebrew:
    ```sh
    /bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
    ```
-3. Copy the SSH private key to `~/.ssh/id_ed25519` (it is not in this repo) and load it. The first
-   apply clones the private `brand-tokens` skill over SSH (`.chezmoiexternal.toml`), so it fails
-   without the key:
+3. Copy the SSH key to `~/.ssh/id_ed25519` (it is not in this repo) and load it; the first apply
+   clones the private `brand-tokens` skill over SSH:
    ```sh
    ssh-add --apple-use-keychain ~/.ssh/id_ed25519
    ```
-4. Clone to the expected path, then install chezmoi and apply:
+4. Clone and apply. You're asked once for your 42 login and your 42, personal and Muhlert Digital
+   emails, kept in `~/.config/chezmoi/chezmoi.toml` and never committed. The apply also runs the
+   [setup scripts](#whats-managed).
    ```sh
    git clone https://github.com/Y-O-W/dotfiles.git ~/Developer/personal/dotfiles
    brew install chezmoi
    chezmoi init --apply --source ~/Developer/personal/dotfiles
    ```
-   You're prompted once for your 42 login and email, your personal email and your Muhlert Digital
-   email. They're stored in `~/.config/chezmoi/chezmoi.toml` and rendered into `.vimrc`,
-   `.gitconfig` and `.gitconfig-muhlert`, never committed.
-5. Do the [manual steps](#manual-steps).
+5. Finish by hand:
+   - `gh auth login`, for the git credential helper and `$GITHUB_USERNAME`.
+   - `git config --local agent.protectMain true` in this repo ([protect-main](#git-hooks)).
+   - `/auto-mode-setup` in a Claude Code session in the repo that needs it
+     ([`autoMode`](#claude-code)).
 
-`apply` writes the dotfiles, installs oh-my-zsh and its plugins, runs `brew bundle` on
-`~/.Brewfile` (moving `postgresql@17` to port 5433), and installs the pinned Ruby via rbenv.
+Out of scope: Mac App Store apps and Rosetta.
 
-### Existing machine
+## Daily workflow
 
 ```sh
 cd ~/Developer/personal/dotfiles
-bin/sync-dotfiles          # 1. report local drift (changes nothing)
-bin/sync-dotfiles <path>…  # 2. pull the drift you want to keep (or --all)
-git diff                      # 3. review, then commit and push yourself
-git pull --rebase && chezmoi apply   # 4. take changes from other machines
+bin/sync-dotfiles                    # 1. report local drift (changes nothing)
+bin/sync-dotfiles <path>…            # 2. pull the drift you want to keep (or --all)
+git switch -c <branch>               # 3. commit on a branch, push, open a PR
+git pull --rebase && chezmoi apply   # 4. after merging: update this machine
+git sweep                            # 5. delete merged local branches
 ```
 
-- Run the sync script before starting work: edits made directly on a target (`~/.zshrc`,
-  `~/.claude/settings.json`) are lost on restore unless pulled into the source.
-- JSON files an app rewrites in its own key order (`settings.json`) are compared as data;
-  order-only drift is ignored.
-- `~/.claude/settings.json` is the exception to "pull the drift": its source is a `modify_` script
-  (see [Claude Code config](#claude-code-config)), so `sync-dotfiles` writes the live file, minus
-  `autoMode`, into the tracked base instead of running `chezmoi re-add`.
-- "config file template has changed" warning: run `chezmoi init`. The template sets `sourceDir`,
-  so the config keeps pointing at this repo.
-- After `brew install`/`uninstall`: `brew bundle dump --file="$HOME/.Brewfile" --force`, then
-  `bin/sync-dotfiles ~/.Brewfile`.
+- **Sync first.** An edit made directly on a target (`~/.zshrc`) is lost at the next apply unless
+  pulled into the source. JSON is compared as data, so key-order changes are ignored.
+  `~/.claude/settings.json` is a special case, see [Claude Code](#claude-code).
+- **`main` is protected:** every change goes through a PR; GitHub deletes the branch on merge.
+- **After `brew install` or `uninstall`:** `brew bundle dump --file="$HOME/.Brewfile" --force`,
+  then `bin/sync-dotfiles ~/.Brewfile`. The dump records what is installed, so to drop a package,
+  uninstall it; deleting its line alone doesn't last.
+- **"config file template has changed":** run `chezmoi init`.
 
-### Manual steps
+## What's managed
 
-- `gh auth login` (needed by the git credential helper and `$GITHUB_USERNAME` in `.zshrc`; `gh` is
-  installed by the first apply).
-- In this repo: `git config --local agent.protectMain true` (opts in to the
-  [protect-main hook](#git-hooks); per-repo config can't be carried by chezmoi).
-- In a Claude Code session in the repo that needs it: `/auto-mode-setup`. The `autoMode` block in
-  `~/.claude/settings.json` is not tracked (see [Claude Code config](#claude-code-config)), so a
-  new machine starts without one.
-- Mac App Store apps and Rosetta are out of scope.
+| Source (under `home/`) | Target, purpose |
+|---|---|
+| `dot_zshrc`, `dot_zprofile`, `dot_aliases` | shell config, login env, aliases ([Shell](#shell)) |
+| `dot_gitconfig.tmpl`, `dot_gitconfig-muhlert.tmpl`, `dot_gitignore_global` | git config; work email under `~/Developer/work/muhlertdigitalgmbh/` via `includeIf`; global ignore |
+| `dot_git-hooks/` | four global [git hooks](#git-hooks) |
+| `dot_shellcheckrc` | `~/.shellcheckrc` for the [shell script](#shell-scripts) checks |
+| `dot_irbrc`, `dot_pryrc`, `dot_rspec` | IRB, Pry, RSpec |
+| `dot_vimrc.tmpl`, `dot_vim/plugin/stdheader.vim` | Vim (42 Norm) and the 42 header plugin |
+| `dot_Brewfile`, `dot_ruby-version` | Homebrew snapshot, pinned rbenv Ruby |
+| `dot_rails-templates/rails_new.rb` | template for the `rails-new` alias |
+| `private_dot_ssh/private_config` | `~/.ssh/config` (0600) |
+| `private_dot_claude/` | `~/.claude/` ([Claude Code](#claude-code)) |
+| `private_Library/…/Code/User/settings.json` | VS Code settings |
+| `private_Library/LaunchAgents/com.yowfactor.obsidian-check.plist.tmpl` | starts the vault's `check_scheduled.rb` at login and daily; it runs the checks once a quarter (errors: `~/Library/Logs/obsidian-check.err.log`) |
+| `.chezmoiscripts/` | setup scripts: oh-my-zsh and plugins (once); `brew bundle` with `postgresql@17` on port 5433, Ruby, brand-tokens gems, LaunchAgent load (each when its input changes) |
+| `.chezmoiexternal.toml` | the `brand-tokens` skill at a pinned tag |
+| `.chezmoitemplates/claude-settings.json` | tracked base of `~/.claude/settings.json` |
 
-## Commands
+Not managed: `bin/`, `vendor/`, `README.md`, `LICENSE`. Untracked on purpose: Claude Code's caches
+(`~/.claude/{skills,plugins}/synced/`), its trash (`~/.claude/skills/.trash/`) and runtime state.
+`home/.chezmoiignore` skips `.DS_Store` and `__pycache__`.
+
+## Shell
+
+- **oh-my-zsh** with `zsh-autosuggestions` and `zsh-syntax-highlighting`, and the Starship prompt.
+  `omz update` skips the two plugins; `bin/update-dev-versions` updates them.
+- **Project `bin/` and `node_modules/.bin`** join the *end* of `PATH` while you're in the
+  directory, so a repo can't shadow `git` or `ls`. Run a project command that shares a global name
+  as `bin/<cmd>` or `npx <cmd>`; `rails` finds the app's `bin/rails` itself.
+- **Startup** is about 0.2 s: `rbenv init --no-rehash`, and `$GITHUB_USERNAME` comes from a cache
+  refreshed in the background at most daily.
+- Under Claude Code (`$CLAUDECODE`), `cp`/`mv` don't prompt and no pager or editor opens.
+
+## Git hooks
+
+Global, config-based hooks (git ≥ 2.54): a `[hook "<name>"]` block in `home/dot_gitconfig.tmpl`
+per script in `~/.git-hooks/`. They run alongside a repo's own hooks; `core.hooksPath` stays unset.
+
+| Hook | Event | Runs in | Blocks |
+|---|---|---|---|
+| `strip-ai-trailers` | `commit-msg` | every repo | nothing; removes Claude/Anthropic `Co-Authored-By:` and "Generated with Claude" lines, keeps human co-authors |
+| `protect-main` | `pre-push` | repos with `agent.protectMain=true` | any push to `main`/`master` |
+| `scan-staged-secrets` | `pre-commit` | every repo | a secret `gitleaks` finds in the staged changes |
+| `lint-shell` | `pre-commit` | every repo | `shellcheck` warnings in staged shell scripts; new scripts that break the [conventions](#shell-scripts) |
+
+- **strip-ai-trailers:** `attribution.commit = ""` in Claude Code only changes what the model is
+  offered, not a message it writes; this enforces it for every tool that commits.
+- **protect-main:** GitHub Free can't protect branches on private repos. Public repos get a
+  ruleset, but this repo's has an admin bypass (`always`) that also lets an agent using your
+  credentials push to `main`, so it uses the hook too. The opt-in lives in untracked `.git/config`;
+  `bin/newrepo` sets it for new private repos. Merging a PR on GitHub never runs `git push`.
+- **scan-staged-secrets:** private repos on the Free plan get no GitHub secret scanning, so this is
+  their only scan. Output is redacted. A missing or failing `gitleaks` warns and lets the commit
+  through. False positive: add the printed fingerprint to the repo's `.gitleaksignore`.
+
+Limits: an older git ignores `[hook]` silently, `--no-verify` skips every hook, and existing
+history is never scanned. To add a hook: a script in `home/dot_git-hooks/` plus a `[hook]` block.
+
+## Claude Code
+
+`home/private_dot_claude/` deploys to `~/.claude/`:
+
+- **`settings.json`:** hook wiring, and deny rules for `git push` to `main`/`master`.
+- **`CLAUDE.md`:** global rules that can't be inferred, each with its reason, incident and date.
+- **`hooks/`:** `shell-write-guard.py` ([Shell scripts](#shell-scripts)), `skill-usage-tracker.py`
+  (logs skill use, suggests a review every 10 uses), `epic-handoff-nudge.py` (offers the
+  `change-to-github-epic` skill when a plan is approved).
+- **`skills/`:** every personal skill as a tracked copy; Desktop uploads and `synced/` are derived,
+  not backups. Vendored skills (`kepano/obsidian-skills`) record their source in
+  `vendor/kepano-obsidian-skills/UPSTREAM.md`.
+
+**`settings.json` is built, not copied.** `modify_settings.json` combines the tracked base
+(`home/.chezmoitemplates/claude-settings.json`) with the live file's `autoMode` block. That block
+stays out of git: Claude Code reads it only from `~/.claude/settings.json`, and `/auto-mode-setup`
+fills it with one project's facts. Scope its entries to that project by name, and keep
+`"$defaults"` in each list or the built-in rules drop out. Change the base by hand or with
+`bin/sync-dotfiles ~/.claude/settings.json`, never `chezmoi re-add`. Invalid live JSON fails the
+apply rather than being overwritten.
+
+**`brand-tokens` is an external.** It is cloned from `github.com/Y-O-W/brand` at a pinned tag; that
+repo is its home, so don't `chezmoi add` or edit it in place. To upgrade, change the tag (twice) in
+`.chezmoiexternal.toml` and run `chezmoi apply --refresh-externals`.
+
+Skills that exist only on the Claude account:
+`cd ~/.claude/skills/skill-creator-plus && python3 -m scripts.check_skill_backup` (add `--harvest`
+to copy them out of Desktop's cache).
+
+## Dev environment
+
+- **Ruby:** the global pin is `home/dot_ruby-version`; existing apps keep their own.
+- **PostgreSQL:** 17 on port 5433 for new apps, beside `postgresql@15` on 5432. `rails-new my_app`
+  runs `rails new -d postgresql -m ~/.rails-templates/rails_new.rb`, which sets `port: 5433`.
+- **`bin/update-dev-versions`** (run it on a branch; it commits):
+  - Applies the latest Ruby patch in the pinned line (installed before the pin moves), Homebrew
+    upgrades (unversioned formulae such as `node` can jump a major version), the oh-my-zsh plugin
+    updates and a fresh Brewfile snapshot.
+  - Only reports Ruby minor or major bumps, PostgreSQL major bumps (need `pg_upgrade` or a dump
+    and restore) and Rails (pinned per project).
+
+## Shell scripts
+
+Conventions for every shell script on this machine (`bin/`, hooks, one-off tools). `shellcheck`
+enforces what a linter can decide; the rest is here because no tool checks it.
+
+| Topic | Rule |
+|---|---|
+| Language | Bash for anything with logic; POSIX `#!/bin/sh` only for tiny hooks that must run anywhere (`dot_git-hooks/`). Past about 100 lines, or to parse JSON or use real data structures, write Python (like `private_dot_claude/hooks/`). |
+| Shebang | `#!/usr/bin/env bash` (or `#!/bin/sh`), never `#!/bin/bash`, so a Homebrew bash is used when there is one. |
+| Bash version | Bash 3.2, the stock `/bin/bash` that `env bash` falls back to. No `mapfile`/`readarray`, associative arrays, `${var,,}`, `&>>` or `\|&`. Check with `/bin/bash -n script`. |
+| Name | A command (`bin/`) has **no extension**, in kebab-case: `newrepo`, `sync-dotfiles`. A file that is only `source`d is a library: `.sh`, not executable, no `set` flags. |
+| Header | Shebang, a comment block (what it does, usage, side effects, env overrides) that `--help` prints, then `set -euo pipefail`. |
+| Errors | A `die()` printing `<script>: <message>` to stderr, exit 1; exit 2 for a usage error. Check each dependency with `command -v` first. |
+| Safety | Quote every expansion. `[[ ]]` over `[ ]`. `local` in functions. `mktemp` plus `trap ... EXIT`, so a failed run leaves nothing half-built. `--` before user arguments. `printf` over `echo` for data. Guard `"${arr[@]}"` with a length test (bash 3.2 with `set -u` fails on an empty array). |
+| Lint | `shellcheck` clean; a `# shellcheck disable=SCxxxx` needs a reason on the same line. Format by hand (2 spaces); `shfmt` would rewrite the aligned one-line `case` arms. |
+
+**Exceptions.** Files chezmoi runs or names (`.chezmoiscripts/*.sh.tmpl`, `executable_*`) keep the
+names chezmoi needs. Don't restyle a `.chezmoiscripts` file: a content change makes it re-run.
+
+**Enforcement,** both with `shellcheck --severity=warning`:
+
+- `shell-write-guard.py`, a Claude Code `PreToolUse` hook on `Write` and `Edit`, denies the call
+  before the file is written, so the agent can retry. New scripts: shebang and `executable_*.sh`
+  name. Any shell file: only findings the call *introduces*, so legacy scripts stay editable. It
+  can't see the file mode, files written through Bash, or edits outside Claude.
+- `lint-shell`, the `pre-commit` hook, is the backstop: shellcheck on every staged shell script, and
+  the shebang and name rules (including plain versus executable) on new ones.
+
+## Reference
 
 | Command | What it does |
 |---|---|
 | `chezmoi edit <file>` / `chezmoi cd` | edit the source, then `chezmoi apply` |
-| `chezmoi diff` | preview changes |
-| `chezmoi apply` | write source to `$HOME` |
-| `chezmoi update` | `git pull` and apply |
-| `chezmoi status` | managed files that differ from source |
-| `chezmoi unmanaged <path>…` | untracked files under a path (never run without a path) |
+| `chezmoi diff` | preview what an apply would change |
+| `chezmoi apply` | write the source to `$HOME` and run due setup scripts |
+| `chezmoi status` | targets that differ from the source (`R`: a setup script is due) |
+| `chezmoi unmanaged <path>…` | untracked files under a path (always give a path) |
 | `bin/sync-dotfiles [<path>… \| --all]` | report or pull local drift |
-| `bin/update-dev-versions` | bump Ruby and Homebrew packages, see [Dev environment](#dev-environment) |
-| `bin/newrepo <name> --public\|--private` | scaffold a GitHub repo for an AI coding agent, see below |
+| `bin/update-dev-versions` | bump versions ([Dev environment](#dev-environment)) |
+| `bin/newrepo <name> --public\|--private` | create a GitHub repo set up for an AI coding agent |
 
-### New repos
+**`bin/newrepo`** creates `./<name>` with a README, a baseline `.gitignore`, a LICENSE (public
+only), `AGENTS.md` from `~/Obsidian/Template/template_agents_md.md` and a one-line `CLAUDE.md`, and
+makes the first commit. It then creates the GitHub repo with auto-delete of merged PR branches and
+protects `main`: a ruleset if public, [protect-main](#git-hooks) if private. See `--help` for
+options.
 
-`bin/newrepo my-app --private` creates `./my-app` with a README, a baseline `.gitignore`, a LICENSE
-(public only), `AGENTS.md` extracted from the vault template note and a one-line `CLAUDE.md`, makes
-the first commit, creates the GitHub repo with auto-delete of merged PR branches, and protects
-`main`: a ruleset for public repos, the
-[protect-main hook](#git-hooks) for private ones. Options: `--openspec`, `--gitignore NAME`,
-`--owner OWNER`, `--local-only`; see `bin/newrepo --help`. It reads the template from
-`~/Obsidian/Template/template_agents_md.md` (override with `NEWREPO_AGENTS_TEMPLATE`).
+**Dev server ports:** Rails 3000 · Next.js 3001 (`next dev -p 3001`, to avoid Rails) · Vite 5173 ·
+Django 8000 · Flask 5000 (AirPlay Receiver may hold it; then 5001) · Vue CLI/Webpack 8080 ·
+Angular 4200 · PostgreSQL 5432 (`@15`) and 5433 (`@17`) · Redis 6379.
 
-## What's managed
+## History and gotchas
 
-| Source (under `home/`) | Target |
-|---|---|
-| `dot_zshrc`, `dot_zprofile`, `dot_aliases` | shell config, login env, aliases |
-| `dot_gitconfig.tmpl`, `dot_gitconfig-muhlert.tmpl`, `dot_gitignore_global` | git config, per-org commit email for `~/Developer/work/muhlertdigitalgmbh/` via `includeIf` (emails from chezmoi data), global ignore |
-| `dot_git-hooks/` | four global git hooks, registered in `dot_gitconfig.tmpl`, see [Git hooks](#git-hooks) |
-| `dot_irbrc`, `dot_pryrc`, `dot_rspec` | IRB, Pry, RSpec |
-| `dot_vimrc.tmpl`, `dot_vim/plugin/stdheader.vim` | Vim (42 Norm) and 42 header plugin; login/email from chezmoi data |
-| `dot_Brewfile`, `dot_ruby-version` | Homebrew snapshot, pinned rbenv Ruby |
-| `private_dot_ssh/private_config` | `~/.ssh/config` (0600) |
-| `private_dot_claude/` | `~/.claude/`: settings, global `CLAUDE.md`, hooks, custom skills, see [Claude Code config](#claude-code-config) |
-| `private_Library/…/Code/User/settings.json` | VS Code settings |
-| `dot_rails-templates/rails_new.rb` | Rails template used by the `rails-new` alias |
-| `.chezmoiscripts/` | oh-my-zsh (once), `brew bundle`, Ruby and brand-tokens gems (on change) |
-| `.chezmoiexternal.toml` | Externals: the `brand-tokens` skill, cloned at a pinned tag |
-
-- Outside `home/` and not managed: `bin/`, `vendor/`, `README.md`, `LICENSE`.
-- Untracked on purpose: `~/.claude/skills/synced/`, `~/.claude/plugins/synced/` (Claude's own caches),
-  `~/.claude/skills/.trash/` (where Claude Code moves deleted skills),
-  and runtime state in `~/.claude/` (`projects/`, `cache/`, `history.jsonl`, …).
-- `home/.chezmoiignore` skips `.DS_Store` and `__pycache__`.
-
-## Git hooks
-
-Global hooks are config-based (git >= 2.54): each is a `[hook "<name>"]` block in
-`home/dot_gitconfig.tmpl` with an `event` and a `command`, pointing at a script in
-`home/dot_git-hooks/` (deployed to `~/.git-hooks/`). They run in addition to a repo's own hooks, so
-`core.hooksPath` stays unset; that setting would replace `.git/hooks` and need a dispatcher and a
-symlink per hook name.
-
-| Hook | Event | Runs in | Does |
-|---|---|---|---|
-| `strip-ai-trailers` | `commit-msg` | every repo | strips `Co-Authored-By:` lines that mention Claude or Anthropic, and "Generated with Claude" lines; human co-authors are kept |
-| `protect-main` | `pre-push` | repos with `agent.protectMain=true` | blocks any push to `main`/`master` |
-| `scan-staged-secrets` | `pre-commit` | every repo | blocks the commit when `gitleaks` finds a secret in the staged changes |
-| `lint-shell` | `pre-commit` | every repo | blocks the commit on `shellcheck` warnings in staged shell scripts, and on new scripts that break the [shell conventions](#shell-scripts) |
-
-**strip-ai-trailers.** Claude Code's `attribution.commit = ""` only changes what the model is
-offered; it does not scrub a message the model writes itself, so this hook is the enforcement for
-every tool that commits.
-
-**protect-main.** Opt in per repo with `git config --local agent.protectMain true`; the setting lives
-in untracked `.git/config`, which is why [Manual steps](#manual-steps) lists it and `bin/newrepo`
-sets it for new private repos. Merging a PR is not affected: it happens on GitHub's side
-(`gh pr merge`, the merge button) and never runs `git push`, so the admin bypass for merging your
-own PRs keeps working. Why local: this repo's ruleset has an Admin bypass with mode `always`, which
-also lets a direct push to `main` through, including by an agent using your credentials.
-
-**scan-staged-secrets.** GitHub's secret scanning and push protection are not available for private
-repos on the Free plan (the API returns no security settings for them), so this is the only scan
-those repos get. It runs `gitleaks git --staged` (`gitleaks` comes from `dot_Brewfile`) and redacts
-its output. Only a found secret blocks (`--exit-code 2`); a missing or broken gitleaks fails open
-with a warning. False positive: add the fingerprint it prints to the repo's `.gitleaksignore`.
-
-Limits: an older git ignores the `[hook]` section silently, `--no-verify` skips every hook, and
-only new commits and pushes are affected (`scan-staged-secrets` does not scan history already in a
-repo). To add a hook, put a script under `home/dot_git-hooks/` and add a `[hook "<name>"]` block.
-
-## Shell scripts
-
-Conventions for every shell script written on this machine (`bin/`, hooks, one-off tools). What a
-linter can decide is enforced by `shellcheck` through the `lint-shell` hook; the rest is written
-down here because no tool checks it.
-
-| Topic | Rule |
-|---|---|
-| Language | Bash for anything with logic. POSIX `#!/bin/sh` only for tiny hooks that must run anywhere (`dot_git-hooks/`). Past about 100 lines, or when you parse JSON or need real data structures, write Python instead (like `private_dot_claude/hooks/`). |
-| Shebang | `#!/usr/bin/env bash` (or `#!/bin/sh`), never `#!/bin/bash`. `env` finds the first bash on `PATH`, so a Homebrew bash is used when it exists. |
-| Bash version | Write for bash 3.2, the stock `/bin/bash` on macOS, because `env bash` lands there when no newer one is installed. No `mapfile`/`readarray`, associative arrays, `${var,,}`, `&>>` or `\|&`. Check with `/bin/bash -n script`. |
-| Name | A command you run (`bin/`) has **no extension**, in kebab-case: `newrepo`, `sync-dotfiles`. A file that is only `source`d is a library: `.sh`, not executable, no `set` flags. The caller should not need to know the language. |
-| Header | Shebang, then a comment block (what it does, usage, side effects, env overrides), then `set -euo pipefail`. `--help` prints that comment block. |
-| Errors | A `die()` that prints `<script>: <message>` to stderr and exits 1; exit 2 for a usage error. Check each dependency with `command -v` before doing anything. |
-| Safety | Quote every expansion. `[[ ]]` over `[ ]`. `local` in functions. `mktemp` plus a `trap ... EXIT` for temp files; a failed run must leave nothing half-built. Pass `--` before user-supplied arguments. `printf` over `echo` for data. Guard `"${arr[@]}"` with a length test (bash 3.2 plus `set -u` errors on an empty array). |
-| Lint | `shellcheck` clean. A `# shellcheck disable=SCxxxx` needs a reason on the same line. Formatting is by hand (2 spaces); `shfmt` is not enforced because its default style rewrites the aligned one-line `case` arms. |
-
-**Exceptions.** Files chezmoi runs or names (`home/.chezmoiscripts/*.sh.tmpl`, `executable_*`) keep
-the names chezmoi needs. Do not edit the `.chezmoiscripts` only to restyle them: `run_onchange_`
-and `run_once_` scripts re-run when their content changes.
-
-**Enforcement.** Two hooks, at different moments, running the same `shellcheck --severity=warning`:
-
-- `shell-write-guard.py` is a Claude Code `PreToolUse` hook on `Write` and `Edit`. It denies the call
-  *before* the file is written, so the agent gets the finding and can retry. On a new script it checks
-  the shebang and refuses an `executable_*.sh` name; on any shell file it blocks only the shellcheck
-  findings the call *introduces*, so a legacy script with old warnings can still be edited. It cannot
-  see the file mode, files written through Bash, or edits made outside Claude.
-- `lint-shell` is a git `pre-commit` hook and the backstop for what the guard cannot see. It runs
-  shellcheck on every staged shell script and checks the shebang and name rules (including plain
-  versus executable) on *new* scripts only. `git commit --no-verify` skips it.
-
-`~/.shellcheckrc` comes from `home/dot_shellcheckrc`; `shellcheck` from `dot_Brewfile`. The hooks are
-the enforcement; this section and the short rule in `~/.claude/CLAUDE.md` are context.
-
-## Claude Code config
-
-`home/private_dot_claude/` deploys to `~/.claude/`: `settings.json` (hook wiring and deny rules for
-`git push` to `main`/`master`), `CLAUDE.md` (global rules: only non-inferable ones, each with its
-reason, incident and date), `hooks/` (`epic-handoff-nudge.py`, `shell-write-guard.py`, `skill-usage-tracker.py`) and
-`skills/`.
-
-`settings.json` is built, not copied: `modify_settings.json` takes the tracked base
-`home/.chezmoitemplates/claude-settings.json` and keeps the `autoMode` block from the live file.
-The block stays out of git because Claude Code reads `autoMode` only from `~/.claude/settings.json`
-(never from a project's settings), and `/auto-mode-setup` fills it with one project's facts: org
-name, MCP server names, sensitive paths. Keep it scoped by name to that project, and keep
-`"$defaults"` in each list, or the built-in rules drop out. Edit the base by hand or with
-`bin/sync-dotfiles ~/.claude/settings.json`, never `chezmoi re-add` (it cannot update a modify
-script). A live file that is not valid JSON fails `apply` instead of being overwritten.
-
-Every personal skill and hook lives here, as plain tracked copies deployed by `chezmoi apply`.
-Claude Desktop uploads and the `synced/` cache are derived copies, not backups. Vendored
-third-party skills (`kepano/obsidian-skills`) have their provenance pinned in
-`vendor/kepano-obsidian-skills/UPSTREAM.md`.
-
-One exception: **`brand-tokens` is an external, not a tracked copy.** `home/.chezmoiexternal.toml`
-clones `github.com/Y-O-W/brand` into `~/.claude/skills/brand-tokens`, pinned to a release tag;
-that repo is its home, so don't `chezmoi add` it or edit it in place. To upgrade, change the tag
-(it appears twice) in `.chezmoiexternal.toml` and run `chezmoi apply --refresh-externals`;
-`run_onchange_after_30-brand-tokens-gems.sh` then installs the skill's gems.
-
-To find skills that exist only on the Claude account:
-
-```sh
-cd ~/.claude/skills/skill-creator-plus
-python3 -m scripts.check_skill_backup             # flag skills with no pushed home
-python3 -m scripts.check_skill_backup --harvest   # also copy account-only skills out of Desktop's cache
-```
-
-## Dev environment
-
-- `bin/update-dev-versions` bumps Ruby to the latest patch of the pinned minor line, upgrades
-  Brewfile packages, fast-forwards the oh-my-zsh custom plugin clones (`zsh-autosuggestions`,
-  `zsh-syntax-highlighting`; `omz update` skips them), refreshes the snapshot, applies it and
-  commits (never pushes). It only
-  reports, never applies: Ruby minor/major bumps, PostgreSQL major bumps (need `pg_upgrade` or
-  dump/restore), and Rails (pinned per project).
-- **New apps** use the global Ruby pin in `home/dot_ruby-version` (existing apps keep their own
-  `.ruby-version`) and PostgreSQL 17 on port 5433, alongside `postgresql@15` on 5432.
-  `rails-new my_app` expands to `rails new -d postgresql -m ~/.rails-templates/rails_new.rb`,
-  which sets `port: 5433`.
-
-### Dev server ports
-
-| Tool | Port | Notes |
-|---|---|---|
-| Rails (Puma) | 3000 | default |
-| Next.js | 3001 | overridden (default 3000 clashes with Rails): `next dev -p 3001` |
-| Vite | 5173 | default |
-| Django | 8000 | default |
-| Flask | 5000 | default; AirPlay Receiver may hold it, falls back to 5001 |
-| Vue CLI / Webpack | 8080 | default |
-| Angular CLI | 4200 | default |
-| PostgreSQL | 5432 (`@15`), 5433 (`@17`) | |
-| Redis | 6379 | default |
-
-## Notes and history
-
-- Started as a fork of [`lewagon/dotfiles`](https://github.com/lewagon/dotfiles); since 2026-11 it is
-  detached from the fork network and has no `upstream` remote.
-- Moved from a hand-rolled `install.sh` to chezmoi on 2026-07-14; the old install scripts and loose
-  root-level config files are retired. It now covers the whole dev environment: Homebrew,
-  rbenv/Ruby, VS Code, SSH, and Claude Code config, skills and hooks.
-- Chezmoi gotchas: a bare `run_` prefix in the source tree is treated as a script (use
-  `literal_`), and zero-byte files are dropped unless prefixed `empty_`.
-- The locally modified `skill-creator` was retired in favour of `skill-creator-plus`; it remains
-  in git history.
+- Forked from [`lewagon/dotfiles`](https://github.com/lewagon/dotfiles); detached since 2026-11.
+- Moved from a hand-rolled `install.sh` to chezmoi on 2026-07-14.
+- `skill-creator` was retired for `skill-creator-plus`; it remains in git history.
+- chezmoi treats a bare `run_` prefix as a script (use `literal_`) and drops zero-byte files
+  unless prefixed `empty_`.
