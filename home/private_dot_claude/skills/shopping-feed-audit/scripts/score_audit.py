@@ -6,39 +6,42 @@
 """Score feed_audit.py findings against Merchant Center issue reports.
 
 Merchant Center exports one report per issue (Diagnostics, "Needs attention",
-opportunities): a few title lines such as "Name: <issue>" and "Filter: ...",
-then a table with one row per affected product. This script joins one or more
-such reports with the audit's issues.csv on the product id and reports, per
-issue and mapped rule, how many products both flagged, only the script
-flagged (a false alarm, or an issue Google has not raised yet) and only Google
-flagged (a miss).
+opportunities): title lines such as "Name: <issue>" and "Filter: ...", then a
+table with one row per affected product. This script joins one or more such
+reports with the audit's issues.csv on the product id and reports, per issue
+and mapped rule, how many products both flagged, only the script flagged (a
+false alarm, or an issue Google has not raised yet) and only Google flagged
+(a miss). It writes score.md and score.csv to --out.
 
 Usage:
   python score_audit.py audit/issues.csv report1.csv [report2.csv ...] --out audit/
-                        [--issue-map audit/issue_map.json]
-                        [--id-col "Produkt-ID"] [--sep ';'] [--encoding cp1252]
+                        [--issue-map audit/issue_map.json] [--rules audit/rules.json]
+                        [--product-ids audit/product_ids.txt]
+                        [--id-col "Produkt-ID"] [--header-row N]
+                        [--sep ';'] [--encoding cp1252]
                         [--issue-name NAME] [--issue-col COL] [--issue-sep ';']
-                        [--header-row N] [--product-ids audit/product_ids.txt]
 
-The header row and the product id column are found automatically (German,
-English and French spellings of the id column; German is seen in real exports,
-the others are best effort). The issue name is the title line of the report; a
-report without one uses --issue-name or the file name. A long-format export
-with one issue per row works with --issue-col.
+Reading a report: the header row and the product id column are found
+automatically (German, English and French spellings; German is seen in real
+exports, the others are best effort). The issue name is the title line; a report
+without one uses --issue-name or the file name. A long-format export with one
+issue per row works with --issue-col.
 
-issue_map.json maps issue names to audit rules written "attribute/code" (one
-rule or a list). A key matches an issue name when it equals it or is contained
-in it, case-insensitive, so a short key like "bild zu klein" survives the
-account-specific numbers in report names:
-  {"Bild_zu_klein": "image_link/shared-image"}
-Without a map nothing is scored; score.md then lists every issue with its
-product count and the audit rules that overlap most with it, which is the input
-for writing the map.
+Mapping issues to rules: rules.json (written by feed_audit.py) lists per rule
+the Merchant Center issue names it corresponds to; those match automatically.
+issue_map.json overrides and extends them. It maps issue names to audit rules
+written "attribute/code" (one rule or a list). A key matches an issue name when
+it equals it or is contained in it, case-insensitive, so a short key survives
+the account-specific numbers in report names:
+  {"bild_zu_klein": "image_link/shared-image"}
+An issue that matches nothing is not scored: score.md lists it with its product
+count and the audit rules that overlap most with it, which is the input for
+writing the map.
 
-Only rules Google enforces can be scored. A report with a Filter line covers
-part of the feed, so only recall is meaningful for it. Export the reports and
-the product data on the same day, or ids will not line up (the audit's
-product_ids.txt is used to check this).
+Limits: only rules Google enforces can be scored. A report with a Filter line
+covers part of the feed, so only recall is meaningful for it. Export the
+reports and the product data on the same day, or ids will not line up (the
+audit's product_ids.txt is used to check this).
 """
 from __future__ import annotations
 
