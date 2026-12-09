@@ -429,25 +429,32 @@ def norm_path(path: str) -> str:
     return re.sub(r"\s*>\s*", " > ", " ".join(str(path).split())).lower()
 
 
-def load_taxonomy() -> tuple[dict[str, str], dict[str, str]]:
+def load_taxonomy() -> tuple[dict[str, str], dict[str, str], str]:
     """Google product taxonomy from data/taxonomy-<locale>.txt ("ID - path" lines).
 
-    Returns (id -> English path, normalized path in any bundled language -> id).
-    English (US) is the canonical language: every category is reported in it and
-    German or French paths are translated through the shared numeric id.
+    Returns (id -> English path, normalized path in any bundled language -> id,
+    taxonomy version). English (US) is the canonical language: every category is
+    reported in it and German or French paths are translated through the shared id.
+    The files are a snapshot: Google has published no newer version than 2021-09-21.
     """
     english: dict[str, str] = {}
     reverse: dict[str, str] = {}
+    version = "unknown"
     files = sorted(DATA_DIR.glob("taxonomy-*.txt"), key=lambda f: f.name != CANONICAL_TAXONOMY)
     for f in files:
         for line in f.read_text(encoding="utf-8").splitlines():
-            if line.startswith("#") or " - " not in line:
+            if line.startswith("#"):
+                m = re.search(r"Taxonomy_Version:\s*(\S+)", line)
+                if m and f.name == CANONICAL_TAXONOMY:
+                    version = m.group(1)
+                continue
+            if " - " not in line:
                 continue
             cid, _, path = line.partition(" - ")
             if f.name == CANONICAL_TAXONOMY:
                 english[cid.strip()] = path.strip()
             reverse.setdefault(norm_path(path), cid.strip())
-    return english, reverse
+    return english, reverse, version
 
 
 def categories(gpc: pd.Series, english: dict[str, str], reverse: dict[str, str]) -> pd.DataFrame:
@@ -471,7 +478,7 @@ def shared_count(key: pd.Series, group: pd.Series, mask: pd.Series) -> pd.Series
 
 
 def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[str, str]],
-          cats: pd.DataFrame | None) -> tuple[pd.DataFrame, list[str]]:
+          cats: pd.DataFrame | None, taxonomy_version: str = "unknown") -> tuple[pd.DataFrame, list[str]]:
     parts: list[pd.DataFrame] = []
     notes: list[str] = []
     has = set(df.columns)
@@ -653,14 +660,16 @@ def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[s
     if cats is not None:
         given = gpc != ""
         add(given & cats.path.isna(), "google_product_category", "warning", "invalid-value",
-            "not in the en-US, de-DE or fr-FR taxonomy: " + gpc.str[:60])
+            f"not in taxonomy {taxonomy_version}: " + gpc.str[:60])
         add(given & (cats.depth < 3), "google_product_category", "opportunity", "shallow",
             "depth " + cats.depth.astype("Int64").astype(str) + ": " + cats.path.fillna(""))
         numeric_id = given & gpc.str.isdigit() & cats.path.notna()
         localized = given & ~gpc.str.isdigit() & cats.path.notna()
         notes.append(f"google_product_category: {int(numeric_id.sum())} numeric IDs read as English "
                      f"paths, {int(localized.sum())} paths read as IDs, "
-                     f"{int((given & cats.path.isna()).sum())} not found in the taxonomy")
+                     f"{int((given & cats.path.isna()).sum())} not found in the taxonomy "
+                     f"(version {taxonomy_version}, en-US, de-DE and fr-FR; a newer category would show "
+                     f"up here as not found)")
         apparel_cat = cats.path.fillna("").str.startswith("Apparel & Accessories")
     else:  # taxonomy files missing: text depth and the top-level ids only
         add((gpc != "") & ~gpc.str.isdigit() & (gpc.str.count(">") < 2),
@@ -805,11 +814,11 @@ def main() -> int:
     overrides = mapping.pop("value_maps", {})
     df, recognised = apply_mapping(df, mapping)
     nums = {name: numeric(col(df, name)) for name in ("price", "sale_price", "cost_of_goods_sold")}
-    english, reverse = load_taxonomy()
+    english, reverse, tax_version = load_taxonomy()
     cats = categories(col(df, "google_product_category"), english, reverse) if english else None
     if cats is None:
         print(f"warning: no taxonomy files in {DATA_DIR}; category checks are reduced", file=sys.stderr)
-    issues, notes = audit(df, nums, build_enum_tables(overrides), cats)
+    issues, notes = audit(df, nums, build_enum_tables(overrides), cats, tax_version)
     write_report(df, issues, notes, recognised, cats, nums, a.out, a.export.name)
     sev = issues.severity.value_counts()
     print(f"{len(df)} products, {sev.get('error', 0)} errors, {sev.get('warning', 0)} warnings, "
