@@ -101,6 +101,7 @@ the first commit, creates the GitHub repo and protects `main`: a ruleset for pub
 
 - Outside `home/` and not managed: `bin/`, `vendor/`, `README.md`, `LICENSE`.
 - Untracked on purpose: `~/.claude/skills/synced/`, `~/.claude/plugins/synced/` (Claude's own caches),
+  `~/.claude/skills/.trash/` (where Claude Code moves deleted skills),
   and runtime state in `~/.claude/` (`projects/`, `cache/`, `history.jsonl`, …).
 - `home/.chezmoiignore` skips `.DS_Store` and `__pycache__`.
 
