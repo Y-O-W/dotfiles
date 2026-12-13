@@ -10,7 +10,7 @@ set -euo pipefail
 # Plist hash (reruns when the agent definition changes): {{ include "private_Library/LaunchAgents/com.yowfactor.obsidian-check.plist.tmpl" | sha256sum }}
 label="com.yowfactor.obsidian-check"
 plist="$HOME/Library/LaunchAgents/$label.plist"
-runner="$HOME/Obsidian/03 Script/check_scheduled.rb"
+runner="$HOME/Obsidian/04 Script/check_scheduled.rb"
 
 [[ -f "$plist" && -f "$runner" ]] || exit 0
 command -v launchctl >/dev/null 2>&1 || exit 0
