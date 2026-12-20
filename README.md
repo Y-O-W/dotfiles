@@ -6,7 +6,7 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
 
 [New machine](#set-up-a-new-machine) · [Daily workflow](#daily-workflow) ·
 [What's managed](#whats-managed) · [Shell](#shell) · [Git hooks](#git-hooks) ·
-[Claude Code](#claude-code) · [Dev environment](#dev-environment) ·
+[Claude Code](#claude-code) · [Dev environment](#dev-environment) · [Editor](#editor) ·
 [Shell scripts](#shell-scripts) · [Reference](#reference) · [History](#history-and-gotchas)
 
 ## Set up a new machine
@@ -72,7 +72,7 @@ git sweep                            # 5. delete merged local branches
 | `dot_rails-templates/rails_new.rb` | template for the `rails-new` alias |
 | `private_dot_ssh/private_config` | `~/.ssh/config` (0600) |
 | `private_dot_claude/` | `~/.claude/` ([Claude Code](#claude-code)) |
-| `private_Library/…/Code/User/settings.json` | VS Code settings |
+| `private_Library/…/Code/User/settings.json` | VS Code settings ([Editor](#editor)) |
 | `private_Library/LaunchAgents/com.yowfactor.obsidian-check.plist.tmpl` | starts the vault's `check_scheduled.rb` at login and daily; it runs the checks once a quarter (errors: `~/Library/Logs/obsidian-check.err.log`) |
 | `.chezmoiscripts/` | setup scripts: oh-my-zsh and plugins (once); `brew bundle` with `postgresql@17` on port 5433, Ruby, brand-tokens gems, LaunchAgent load (each when its input changes) |
 | `.chezmoiexternal.toml` | the `brand-tokens` skill at a pinned tag |
@@ -164,6 +164,34 @@ to copy them out of Desktop's cache).
     updates and a fresh Brewfile snapshot.
   - Only reports Ruby minor or major bumps, PostgreSQL major bumps (need `pg_upgrade` or a dump
     and restore) and Rails (pinned per project).
+
+## Editor
+
+VS Code is the editor; Claude Code in Ghostty does most of the editing, so VS Code is mainly for
+reading code, reviewing the agent's diffs and running a single test by hand.
+
+- **Extensions** are the `vscode` lines in the Brewfile and come back with `brew bundle`. Add or
+  remove them in VS Code, then refresh the snapshot ([Daily workflow](#daily-workflow)); a line
+  deleted by hand doesn't last. VS Code and its extensions update themselves while it is open.
+
+  | Extension | For |
+  |---|---|
+  | `shopify.ruby-lsp` | Ruby: navigation, diagnostics, formatting on save (the `[ruby]` formatter) |
+  | `marcoroth.herb-lsp` | ERB: Herb language server and linter |
+  | `bradlc.vscode-tailwindcss` | Tailwind classes; `erb` is a default language, so no `includeLanguages` |
+  | `anthropic.claude-code` | Claude Code: diffs in the editor, selection shared with the CLI |
+  | `ms-ossdata.vscode-pgsql` | PostgreSQL; `savePassword` is off so no password lands in the tracked settings |
+  | `ms-python.*` (4), `quarto.quarto` | Python, Quarto |
+
+- **`/ide`** connects a Claude Code session in Ghostty to VS Code, but only to a window that has
+  the session's folder open (`code .` first, then `claude` in the same folder). In VS Code's own
+  terminal it connects without `/ide`. The extension listens on localhost and writes its port to
+  `~/.claude/ide/<port>.lock`.
+- **Settings:** `chat.disableAIFeatures` turns off VS Code's built-in AI, since the agent is Claude
+  Code. `terminal.external.osxExec` opens Ghostty. Extensions write to `settings.json` too
+  (`claudeCode.*`), so run `bin/sync-dotfiles` before an apply.
+- **Claude Code's view of Ruby** comes from the `ruby-lsp` plugin, not from VS Code: it starts
+  the `ruby-lsp` gem of the folder's Ruby ([Dev environment](#dev-environment)).
 
 ## Shell scripts
 
