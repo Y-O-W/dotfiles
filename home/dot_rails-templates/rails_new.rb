@@ -103,8 +103,8 @@ file "CLAUDE.md", <<~MARKDOWN
 
   ### Spec-driven changes
 
-  Non-trivial changes go through OpenSpec: `/opsx:propose "..."` to draft a change proposal,
-  `/opsx:apply` to implement an approved one. See `openspec/` for current specs and in-flight
+  Non-trivial changes go through OpenSpec: `/openspec-propose "..."` to draft a change proposal,
+  `/openspec-apply-change` to implement an approved one. See `openspec/` for current specs and in-flight
   changes.
 
   ## JavaScript
@@ -355,7 +355,7 @@ after_bundle do
 
   # OpenSpec (spec-driven change workflow for Claude Code)
   ########################################
-  run "openspec init --tools claude --force"
+  run "openspec init --scope project --tools claude"
 
   # Git
   ########################################
