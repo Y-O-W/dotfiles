@@ -5,7 +5,7 @@ description: Creates, edits and tests Claude skills and optimizes their descript
 
 # Skill Creator Plus
 
-Create skills and improve them iteratively: draft → run realistic test prompts (with-skill vs baseline) → user reviews in the eval viewer → revise → repeat → optimize the description → deploy. Work out where the user is (idea, draft, or existing skill) and start there. If they don't want evals ("just vibe with me"), skip them.
+Create skills and improve them iteratively: draft → test in tiers (see "Choosing how much to test") → revise → repeat → offer description optimization → deploy. Work out where the user is (idea, draft, or existing skill) and start there. If they don't want evals ("just vibe with me"), skip them.
 
 Match jargon to the user: "evaluation" and "benchmark" are fine; explain "JSON" and "assertion" unless they've shown they know them.
 
@@ -61,21 +61,49 @@ skill-name/
 
 ### Test cases
 
-Write at least three realistic prompts, the kind a real user would type, including at least one the skill must *not* handle. Show them ("Do these look right, or do you want to add more?"), then run them. Save to `evals/evals.json` with prompts only; assertions come later while runs are in progress. Full schema in `references/schemas.md`.
+Write at least three realistic prompts, the kind a real user would type, including at least one the skill must *not* handle. Save them to `evals/evals.json` and run them as far as the tier below calls for, then show them with the results. Add assertions while runs are in progress. Full schema in `references/schemas.md`.
 
 ```json
 {"skill_name": "example-skill", "evals": [{"id": 1, "prompt": "User's task prompt", "expected_output": "Description of expected result", "files": []}]}
 ```
 
+## Choosing how much to test
+
+A subagent test run costs roughly 50k to 100k tokens, so match the testing to what changed instead of running everything every time.
+
+| Tier | What runs | Rough cost |
+|---|---|---|
+| 0 Static | `quick_validate.py`, plus any bundled script run directly on a fixture | none |
+| 1 Smoke | one realistic prompt, with the skill only, checked inline | one run |
+| 2 Compare | two or three prompts, with skill and baseline, graded inline; reuse the baseline across iterations | four to six runs, then half that |
+| Trigger check | about six near-miss queries, one run each, only when `description` changed | six short sessions |
+
+The full routine below (viewer, benchmark, grader subagents, description optimization loop) runs only when the user asks for it.
+
+Run the tiers in order from 0 and stop at the tier the change needs. Tiers 0 to 2 run unattended.
+
+| Change | Stop after |
+|---|---|
+| Typo, renamed path or other edit that leaves behavior alone | 0 |
+| Script only, fully checked by running it on a fixture | 0 |
+| Edited instructions in an existing skill | 1 |
+| New skill, or a skill that acts outside the workspace (issues, messages, deploys) | 2 |
+
+A tier must pass before the next one starts. On a failure, fix the skill and rerun that tier. After two failed fixes, stop and report. Unattended runs must not act outside the workspace, so tell each test run to draft external actions instead of performing them.
+
+The trigger check is not part of this sequence. Ask for the user's sign-off every time before running it or the description optimization loop.
+
+Finish by reporting the tier reached, the prompts used and the results.
+
 ## Running and evaluating test cases
 
-This is one continuous sequence; don't stop partway. Don't use `/skill-test` or any other testing skill.
+Tiers 1 and 2 use Step 1 and Step 3, with assertions checked inline. Steps 2, 4 and 5 (assertion review, grader subagents, benchmark, viewer) are the full routine, for when the user asks for it. Tier 1 skips the baseline. Don't use `/skill-test` or any other testing skill.
 
 Put results in `<skill-name>-workspace/`, as a sibling of the skill directory. Exception: if the skill lives under `~/.claude/skills/`, use a persistent location outside any repo or vault (e.g. `~/skill-workspaces/`). Claude Code scans that folder, dotfiles tooling tracks it, and the baseline snapshot holds a full `SKILL.md` copy, so a workspace inside would register as a second copy of the skill. Organize by `iteration-N/`, then one directory per test case (`eval-0/` or a descriptive name). Create directories as you go.
 
-### Step 1: Spawn all runs (with-skill AND baseline) in the same turn
+### Step 1: Spawn the runs for the tier in the same turn
 
-For each test case, spawn a with-skill and a baseline subagent together, so they finish around the same time.
+In tier 2 and the full routine, spawn a with-skill and a baseline subagent together for each test case, so they finish around the same time.
 
 ```
 Execute this task:
@@ -139,7 +167,7 @@ Read `feedback.json` (`{"reviews": [{"run_id": "eval-0-with_skill", "feedback": 
 
 Draft a revision, re-read it fresh, and take your time; this step matters more than speed.
 
-**The loop:** apply improvements → rerun all test cases into `iteration-<N+1>/`, baselines included (`without_skill` stays constant for a new skill; for an existing one, choose the original version or the previous iteration) → launch the viewer with `--previous-workspace` → wait for the user's review → read feedback → repeat. Stop when the user is happy, all feedback is empty, or progress stalls. Then deploy (below): an improved skill that exists only where you edited it isn't finished.
+**The loop:** apply improvements → rerun the tiers from 0 into `iteration-<N+1>/`, reusing the earlier baseline runs → report → read feedback → repeat. In the full routine, launch the viewer with `--previous-workspace` and wait for the user's review. Stop when the user is happy, all feedback is empty, or progress stalls. Then deploy (below): an improved skill that exists only where you edited it isn't finished.
 
 ## Advanced: Blind comparison
 
@@ -147,7 +175,7 @@ For a rigorous "is the new version actually better?", give two outputs to an ind
 
 ## Description Optimization
 
-The description decides whether Claude invokes the skill. After creating or improving a skill, offer to optimize it.
+The description decides whether Claude invokes the skill. After creating or improving a skill, offer to optimize it, and run it only after sign-off.
 
 **How triggering works:** skills appear in `available_skills` as name + description, and Claude consults one only for tasks it can't easily handle itself. Simple one-step queries ("read this PDF") may not trigger even a perfect description, so eval queries must be substantive enough to benefit from a skill.
 
@@ -220,4 +248,4 @@ Claude.ai has no subagents and Cowork has no browser or display. Read `reference
 - `references/environments.md`: Claude.ai (no subagents) and Cowork (no display) adjustments; updating an existing skill there
 - `references/deployment-locations.md`: where skills live per surface, the upload procedure, dotfiles sync, the one-home-per-skill backup rule
 
-If you have a TodoList, add the steps above so none get forgotten; in Cowork include "Create evals JSON and run `eval-viewer/generate_review.py` so human can review test cases".
+If you have a TodoList, add the steps above so none get forgotten; include the tier you plan to stop after.
