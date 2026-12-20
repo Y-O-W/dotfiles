@@ -119,7 +119,8 @@ if ((${#changed[@]} > 0)); then
   chezmoi apply --force "${targets[@]}"
   cd "$REPO_ROOT"
   git add "${changed[@]}"
-  git commit -m "Bump pinned versions ($(date +%Y-%m-%d))"
+  # By path, so work that was already staged stays out of this commit.
+  git commit -m "Bump pinned versions ($(date +%Y-%m-%d))" -- "${changed[@]}"
   echo
   echo "==> Committed locally. Review and push yourself when ready:"
   echo "    git -C '$REPO_ROOT' show"

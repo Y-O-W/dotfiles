@@ -65,8 +65,13 @@ policy_violation() {
   return 1
 }
 
+# Staged paths, one per line. Through -z, because without it git quotes and escapes unusual names.
+staged_paths() {
+  git diff --cached --name-only -z --diff-filter="$1" | tr '\0' '\n'
+}
+
 failed=0
-files=$(git diff --cached --name-only --diff-filter=ACM)
+files=$(staged_paths ACM)
 [ -n "$files" ] || exit 0
 
 while IFS= read -r path; do
@@ -79,8 +84,8 @@ while IFS= read -r path; do
   fi
 
   # Policy applies to files that are new in this commit.
-  if git diff --cached --name-only --diff-filter=A | grep -qxF -- "$path"; then
-    mode=$(git ls-files -s -- "$path" | cut -c1-6)
+  if staged_paths A | grep -qxF -- "$path"; then
+    mode=$(git --literal-pathspecs ls-files -s -- "$path" | cut -c1-6)
     case "$mode:${path##*/}" in
       100755:* | *:executable_*) kind='exec' ;;
       *) kind='plain' ;;
