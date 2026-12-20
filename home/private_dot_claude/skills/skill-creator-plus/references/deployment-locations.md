@@ -33,39 +33,35 @@ line, however long. Every other frontmatter field (multi-line
 specifically the block-scalar `description` that breaks discovery.
 `scripts/quick_validate.py` (run by `package_skill.py`) now rejects this.
 
-**Account skills also arrive here.** Skills registered on the account sync
-into Claude Code under `~/.claude/skills/synced/<account>_<install>/`
-(Claude Code 2.1.273 or later; at session start, then roughly every 10
-minutes, per Anthropic's help article "Use skills in Claude"; set
-`syncClaudeAiSkills` to `false` to turn it off, which would also remove
-`docx`, `pdf`, `pptx` and `xlsx`). The sync is one-way and does not reach the
-Skills API, which has its own upload. That folder is
-a runtime cache Claude Code recreates itself — never edit it, never commit
-it. Directly observed: six skills uploaded to the account showed up in it
-within about ten minutes.
+**Account skills also arrive here.** Uploaded skills reach Claude Code as
+"My Uploads" plugins under
+`~/.claude/plugins/synced/<account>_<install>/<name>/skills/<name>/`, listed as
+`/<name>:<name>`. That folder is a runtime cache: never edit or commit it. It can
+be far behind the account (observed 2026-12-20: not refreshed since 2026-12-09),
+so don't use it to confirm an upload. The older location,
+`~/.claude/skills/synced/`, now holds only Anthropic's skills.
 
 ## Claude Desktop (Chat and agent/Cowork mode)
 
 Desktop does not discover skills from disk. It keeps a local cache of the
 skills registered on the user's account and reconciles that cache against
-the account on every sync. On macOS the cache is:
+the account on every sync. Uploaded skills are stored as plugins. On macOS:
 
 ```
-~/Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin/<account-id>/<install-id>/
+~/Library/Application Support/Claude/local-agent-mode-sessions/<id>/<id>/rpm/
 ├── manifest.json
-└── skills/<skill-name>/
+└── <plugin-id>/skills/<skill-name>/
 ```
 
-`manifest.json` lists each skill's `skillId`, name, description,
-`creatorType` (`anthropic` or `user`), `enabled`, `updatedAt`, and — for user
-skills — a `backingPluginId`. The IDs are issued by the server (`skill_…`
-for user-uploaded skills). It is a cache of server state, not a registry you
-can add to. Locate the bundle by searching for `skills-plugin` under the app
-support directory; the `<account-id>`/`<install-id>` UUIDs are per user and
-per install, so never hardcode a pair. The Windows and Linux paths
+`manifest.json` lists each plugin's `id`, `name`, `updatedAt`,
+`marketplaceName`, `marketplaceKind` and, for uploads, `isOwnUpload`. It is a
+cache of server state, not a registry you can add to. The two `<id>` folders are
+per user and per install, so never hardcode them. The `skills-plugin/` folder
+next to them now lists only Anthropic's skills. The Windows and Linux paths
 (`%APPDATA%\Claude\...`, `~/.config/Claude/...`) are unconfirmed guesses.
 
-**Directly observed (2026-09-23 and 2026-09-28):**
+**Directly observed (2026-09-23 and 2026-09-28, under the older `skills-plugin/`
+layout):**
 
 - Six skill folders copied into the cache's `skills/` directory, with no
   manifest entry, were deleted about 30 minutes later. Desktop's log
@@ -108,8 +104,7 @@ skill whose name already exists **replaces it in place** — verified on
 `backingPluginId` (only `updatedAt` moved), the bundle folder matched the
 local copy file for file, and the sync logged `1 downloaded, 0 failed,
 0 removed, 0 orphans cleaned`. No stale duplicate is left behind. The
-Claude Code `synced/` copy lags by up to about ten minutes (or until the next
-session) before it shows the new version.
+Claude Code synced copy can lag far behind.
 
 ### Confirming it worked
 
@@ -117,9 +112,9 @@ session) before it shows the new version.
 python -m scripts.verify_desktop_registration <skill-name> [<skill-name> ...]
 ```
 
-It reads `manifest.json` and reports, per skill, whether it is registered,
-enabled and present on disk, and whether it has reached Claude Code's synced
-mirror. It is read-only. Treat a skill as deployed to Desktop only when this
+It reads `manifest.json` and reports, per skill, whether it is one of your
+uploads, whether Desktop's copy matches the personal copy, and whether it has
+reached Claude Code's synced mirror. It is read-only. Treat a skill as deployed to Desktop only when this
 reports it registered. Whether the skill actually appears in the Chat or
 Cowork skill list can't be seen from Claude Code; ask the user to try a
 request that should trigger it.
@@ -146,12 +141,11 @@ uploading.
    uploaded.
 3. **Once registered,** the account copy syncs into Claude Code as well.
    Claude Code lists the personal copy and the account copy as separate
-   entries (the account ones carry an `anthropic-skills:` prefix), so they
+   entries (the account ones are listed as `<name>:<name>`), so they
    don't collide by name; the cost is the description appearing twice, and
    a duplicate can push other skills' descriptions out of the listing (see
-   "When a skill isn't triggering" in `SKILL.md`). Observed 2026-10-18: the
-   plain name `/<name>` runs the personal copy and `/anthropic-skills:<name>`
-   runs the synced one. Which one Claude picks on its own when a request
+   "When a skill isn't triggering" in `SKILL.md`). The plain name
+   `/<name>` runs the personal copy and `/<name>:<name>` runs the synced one. Which one Claude picks on its own when a request
    matches both is not documented, so the risk is drift between the copies.
    `verify_desktop_registration` flags a skill that exists both ways.
 4. If Desktop isn't installed or agent mode has never been used, skip the
