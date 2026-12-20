@@ -1,0 +1,244 @@
+== full
+id,attribute,severity,code,detail
+row3,id,error,missing,empty id
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,id,error,too-long,51 > 50 chars
+dup,id,error,duplicate,id used 2 times
+dup,id,error,duplicate,id used 2 times
+empty,title,error,missing,empty title
+long,title,error,too-long,204 > 150 chars
+short,title,warning,too-short,15 < 30 chars
+short,title,warning,excessive-caps,mostly capital letters
+caps,title,warning,excessive-caps,mostly capital letters
+short,title,error,promotional-text,FREE SHIPPING
+ok,title,warning,duplicate,title shared by 23 products
+row3,title,warning,duplicate,title shared by 23 products
+dup,title,warning,duplicate,title shared by 23 products
+dup,title,warning,duplicate,title shared by 23 products
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,title,warning,duplicate,title shared by 23 products
+url,title,warning,duplicate,title shared by 23 products
+img1,title,warning,duplicate,title shared by 23 products
+img2,title,warning,duplicate,title shared by 23 products
+img3,title,warning,duplicate,title shared by 23 products
+img4,title,warning,duplicate,title shared by 23 products
+bad,title,warning,duplicate,title shared by 23 products
+zero,title,warning,duplicate,title shared by 23 products
+comma,title,warning,duplicate,title shared by 23 products
+pre,title,warning,duplicate,title shared by 23 products
+gtin1,title,warning,duplicate,title shared by 23 products
+gtin2,title,warning,duplicate,title shared by 23 products
+gtin3,title,warning,duplicate,title shared by 23 products
+noid,title,warning,duplicate,title shared by 23 products
+cat,title,warning,duplicate,title shared by 23 products
+cat2,title,warning,duplicate,title shared by 23 products
+shirt,title,warning,duplicate,title shared by 23 products
+var,title,warning,duplicate,title shared by 23 products
+oil,title,warning,duplicate,title shared by 23 products
+short,title,opportunity,brand-not-in-title,Acme
+noid,title,opportunity,brand-not-in-title,generic
+late,title,opportunity,brand-late,brand beyond the visible part
+var,title,opportunity,variant-not-in-title,color: Red
+var,title,opportunity,variant-not-in-title,size: XL
+empty,description,error,missing,empty description
+long,description,error,too-long,5001 > 5000 chars
+short,description,warning,too-short,35 < 500 chars
+caps,description,warning,too-short,34 < 500 chars
+long,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+short,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+caps,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+short,description,warning,html,contains HTML tags
+short,description,warning,promotional-text,Free shipping
+caps,description,warning,same-as-title,description equals title
+empty,link,error,missing,empty link
+url,link,error,invalid-url,ftp://x
+empty,image_link,error,missing,empty image_link
+url,image_link,warning,not-https,use https
+url,image_link,error,placeholder-name,placeholder-like file name
+ok,image_link,warning,shared-image,same image on 21 product groups
+row3,image_link,warning,shared-image,same image on 21 product groups
+dup,image_link,warning,shared-image,same image on 21 product groups
+dup,image_link,warning,shared-image,same image on 21 product groups
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,image_link,warning,shared-image,same image on 21 product groups
+long,image_link,warning,shared-image,same image on 21 product groups
+short,image_link,warning,shared-image,same image on 21 product groups
+caps,image_link,warning,shared-image,same image on 21 product groups
+late,image_link,warning,shared-image,same image on 21 product groups
+img1,image_link,warning,shared-image,same image on 4 product groups
+img2,image_link,warning,shared-image,same image on 4 product groups
+img3,image_link,warning,shared-image,same image on 4 product groups
+img4,image_link,warning,shared-image,same image on 4 product groups
+bad,image_link,warning,shared-image,same image on 21 product groups
+zero,image_link,warning,shared-image,same image on 21 product groups
+comma,image_link,warning,shared-image,same image on 21 product groups
+pre,image_link,warning,shared-image,same image on 21 product groups
+gtin1,image_link,warning,shared-image,same image on 21 product groups
+gtin2,image_link,warning,shared-image,same image on 21 product groups
+gtin3,image_link,warning,shared-image,same image on 21 product groups
+noid,image_link,warning,shared-image,same image on 21 product groups
+cat,image_link,warning,shared-image,same image on 21 product groups
+cat2,image_link,warning,shared-image,same image on 21 product groups
+shirt,image_link,warning,shared-image,same image on 21 product groups
+var,image_link,warning,shared-image,same image on 21 product groups
+oil,image_link,warning,shared-image,same image on 21 product groups
+url,additional_image_link,opportunity,few-images,0 additional images (Google recommends 3+)
+empty,price,error,missing,empty price
+bad,price,error,invalid,cannot parse 'abc'
+zero,price,error,zero,price must be > 0
+zero,price,warning,no-currency,"add ISO 4217 code, e.g. '19.99 EUR'"
+comma,price,warning,decimal-comma,use a period as decimal separator
+bad,sale_price,error,invalid,cannot parse 'xyz'
+zero,sale_price,error,not-below-price,sale_price not below price
+comma,sale_price,error,not-below-price,sale_price not below price
+comma,sale_price,error,currency-mismatch,currency differs from price
+bad,availability,error,invalid-value,maybe
+pre,availability_date,error,missing,required for preorder
+bad,gender,error,invalid-value,robot
+gtin3,gtin,error,invalid,"internal code, not a GTIN (contains letters)"
+gtin1,gtin,warning,shared,GTIN on 2 products/groups
+gtin2,gtin,warning,shared,GTIN on 2 products/groups
+empty,brand,warning,missing,brand missing (limited performance)
+noid,brand,warning,placeholder-value,generic
+noid,color,warning,unusable-value,multicolor
+empty,gtin,warning,no-identifier,no gtin/mpn; set identifier_exists=no only if the product truly has none
+noid,gtin,warning,no-identifier,no gtin/mpn; set identifier_exists=no only if the product truly has none
+empty,product_type,warning,missing,own taxonomy missing (needed for campaign structure)
+noid,product_type,opportunity,shallow,single level; use 'Broad > Specific'
+cat,google_product_category,warning,invalid-value,not in taxonomy 2021-09-21: nonsense
+cat2,google_product_category,opportunity,shallow,depth 1: Apparel & Accessories
+cat2,color,error,apparel-missing,color required for apparel
+shirt,color,error,apparel-missing,color required for apparel
+cat2,size,error,apparel-missing,size required for apparel
+shirt,size,error,apparel-missing,size required for apparel
+cat2,gender,error,apparel-missing,gender required for apparel
+shirt,gender,error,apparel-missing,gender required for apparel
+cat2,age_group,error,apparel-missing,age_group required for apparel
+shirt,age_group,error,apparel-missing,age_group required for apparel
+oil,description,opportunity,key-detail,no volume amount in the description
+note: condition: 'mint' read as new (1 products)
+note: age_group: 'erwachsene' read as adult (1 products)
+note: google_product_category: 1 numeric IDs read as English paths, 25 paths read as IDs, 1 not found in the taxonomy (version 2021-09-21, en-US, de-DE and fr-FR; a newer category would show up here as not found)
+== no taxonomy
+id,attribute,severity,code,detail
+row3,id,error,missing,empty id
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,id,error,too-long,51 > 50 chars
+dup,id,error,duplicate,id used 2 times
+dup,id,error,duplicate,id used 2 times
+empty,title,error,missing,empty title
+long,title,error,too-long,204 > 150 chars
+short,title,warning,too-short,15 < 30 chars
+short,title,warning,excessive-caps,mostly capital letters
+caps,title,warning,excessive-caps,mostly capital letters
+short,title,error,promotional-text,FREE SHIPPING
+ok,title,warning,duplicate,title shared by 23 products
+row3,title,warning,duplicate,title shared by 23 products
+dup,title,warning,duplicate,title shared by 23 products
+dup,title,warning,duplicate,title shared by 23 products
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,title,warning,duplicate,title shared by 23 products
+url,title,warning,duplicate,title shared by 23 products
+img1,title,warning,duplicate,title shared by 23 products
+img2,title,warning,duplicate,title shared by 23 products
+img3,title,warning,duplicate,title shared by 23 products
+img4,title,warning,duplicate,title shared by 23 products
+bad,title,warning,duplicate,title shared by 23 products
+zero,title,warning,duplicate,title shared by 23 products
+comma,title,warning,duplicate,title shared by 23 products
+pre,title,warning,duplicate,title shared by 23 products
+gtin1,title,warning,duplicate,title shared by 23 products
+gtin2,title,warning,duplicate,title shared by 23 products
+gtin3,title,warning,duplicate,title shared by 23 products
+noid,title,warning,duplicate,title shared by 23 products
+cat,title,warning,duplicate,title shared by 23 products
+cat2,title,warning,duplicate,title shared by 23 products
+shirt,title,warning,duplicate,title shared by 23 products
+var,title,warning,duplicate,title shared by 23 products
+oil,title,warning,duplicate,title shared by 23 products
+short,title,opportunity,brand-not-in-title,Acme
+noid,title,opportunity,brand-not-in-title,generic
+late,title,opportunity,brand-late,brand beyond the visible part
+var,title,opportunity,variant-not-in-title,color: Red
+var,title,opportunity,variant-not-in-title,size: XL
+empty,description,error,missing,empty description
+long,description,error,too-long,5001 > 5000 chars
+short,description,warning,too-short,35 < 500 chars
+caps,description,warning,too-short,34 < 500 chars
+long,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+short,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+caps,description,opportunity,no-end-punctuation,does not end with a punctuation mark (Google guidance)
+short,description,warning,html,contains HTML tags
+short,description,warning,promotional-text,Free shipping
+caps,description,warning,same-as-title,description equals title
+empty,link,error,missing,empty link
+url,link,error,invalid-url,ftp://x
+empty,image_link,error,missing,empty image_link
+url,image_link,warning,not-https,use https
+url,image_link,error,placeholder-name,placeholder-like file name
+ok,image_link,warning,shared-image,same image on 21 product groups
+row3,image_link,warning,shared-image,same image on 21 product groups
+dup,image_link,warning,shared-image,same image on 21 product groups
+dup,image_link,warning,shared-image,same image on 21 product groups
+xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx,image_link,warning,shared-image,same image on 21 product groups
+long,image_link,warning,shared-image,same image on 21 product groups
+short,image_link,warning,shared-image,same image on 21 product groups
+caps,image_link,warning,shared-image,same image on 21 product groups
+late,image_link,warning,shared-image,same image on 21 product groups
+img1,image_link,warning,shared-image,same image on 4 product groups
+img2,image_link,warning,shared-image,same image on 4 product groups
+img3,image_link,warning,shared-image,same image on 4 product groups
+img4,image_link,warning,shared-image,same image on 4 product groups
+bad,image_link,warning,shared-image,same image on 21 product groups
+zero,image_link,warning,shared-image,same image on 21 product groups
+comma,image_link,warning,shared-image,same image on 21 product groups
+pre,image_link,warning,shared-image,same image on 21 product groups
+gtin1,image_link,warning,shared-image,same image on 21 product groups
+gtin2,image_link,warning,shared-image,same image on 21 product groups
+gtin3,image_link,warning,shared-image,same image on 21 product groups
+noid,image_link,warning,shared-image,same image on 21 product groups
+cat,image_link,warning,shared-image,same image on 21 product groups
+cat2,image_link,warning,shared-image,same image on 21 product groups
+shirt,image_link,warning,shared-image,same image on 21 product groups
+var,image_link,warning,shared-image,same image on 21 product groups
+oil,image_link,warning,shared-image,same image on 21 product groups
+url,additional_image_link,opportunity,few-images,0 additional images (Google recommends 3+)
+empty,price,error,missing,empty price
+bad,price,error,invalid,cannot parse 'abc'
+zero,price,error,zero,price must be > 0
+zero,price,warning,no-currency,"add ISO 4217 code, e.g. '19.99 EUR'"
+comma,price,warning,decimal-comma,use a period as decimal separator
+bad,sale_price,error,invalid,cannot parse 'xyz'
+zero,sale_price,error,not-below-price,sale_price not below price
+comma,sale_price,error,not-below-price,sale_price not below price
+comma,sale_price,error,currency-mismatch,currency differs from price
+bad,availability,error,invalid-value,maybe
+pre,availability_date,error,missing,required for preorder
+bad,gender,error,invalid-value,robot
+gtin3,gtin,error,invalid,"internal code, not a GTIN (contains letters)"
+gtin1,gtin,warning,shared,GTIN on 2 products/groups
+gtin2,gtin,warning,shared,GTIN on 2 products/groups
+empty,brand,warning,missing,brand missing (limited performance)
+noid,brand,warning,placeholder-value,generic
+noid,color,warning,unusable-value,multicolor
+empty,gtin,warning,no-identifier,no gtin/mpn; set identifier_exists=no only if the product truly has none
+noid,gtin,warning,no-identifier,no gtin/mpn; set identifier_exists=no only if the product truly has none
+empty,product_type,warning,missing,own taxonomy missing (needed for campaign structure)
+noid,product_type,opportunity,shallow,single level; use 'Broad > Specific'
+cat,google_product_category,opportunity,shallow,use 3+ levels or the numeric ID
+cat2,color,error,apparel-missing,color required for apparel
+shirt,color,error,apparel-missing,color required for apparel
+cat2,size,error,apparel-missing,size required for apparel
+shirt,size,error,apparel-missing,size required for apparel
+cat2,gender,error,apparel-missing,gender required for apparel
+shirt,gender,error,apparel-missing,gender required for apparel
+cat2,age_group,error,apparel-missing,age_group required for apparel
+shirt,age_group,error,apparel-missing,age_group required for apparel
+note: condition: 'mint' read as new (1 products)
+note: age_group: 'erwachsene' read as adult (1 products)
+== missing columns
+id,attribute,severity,code,detail
+*,title,error,column-missing,required attribute `title` not in export
+*,description,error,column-missing,required attribute `description` not in export
+*,link,error,column-missing,required attribute `link` not in export
+*,image_link,error,column-missing,required attribute `image_link` not in export
+*,availability,error,column-missing,required attribute `availability` not in export
+*,price,error,column-missing,required attribute `price` not in export
+1,gtin,warning,no-identifier,no gtin/mpn; set identifier_exists=no only if the product truly has none
+1,product_type,warning,missing,own taxonomy missing (needed for campaign structure)
+note: google_product_category: 0 numeric IDs read as English paths, 0 paths read as IDs, 0 not found in the taxonomy (version 2021-09-21, en-US, de-DE and fr-FR; a newer category would show up here as not found)

@@ -29,38 +29,6 @@ path=("$HOME/.rbenv/bin" $path) # Needed for Linux/WSL
 # `gem install` and `rbenv install`. Run `rbenv rehash` by hand if a gem's command is missing.
 type -a rbenv > /dev/null && eval "$(rbenv init - --no-rehash zsh)"
 
-# Load pyenv (to manage your Python versions)
-export PYENV_VIRTUALENV_DISABLE_PROMPT=1
-type -a pyenv > /dev/null && eval "$(pyenv init -)" && eval "$(pyenv virtualenv-init - 2> /dev/null)" && RPROMPT+='[🐍 $(pyenv version-name)]'
-
-# Load nvm (to manage your node versions)
-export NVM_DIR="$HOME/.nvm"
-[ -s "$NVM_DIR/nvm.sh" ] && \. "$NVM_DIR/nvm.sh"  # This loads nvm
-[ -s "$NVM_DIR/bash_completion" ] && \. "$NVM_DIR/bash_completion"  # This loads nvm bash_completion
-
-# Call `nvm use` automatically in a directory with a `.nvmrc` file
-autoload -U add-zsh-hook
-load-nvmrc() {
-  if nvm -v &> /dev/null; then
-    local node_version="$(nvm version)"
-    local nvmrc_path="$(nvm_find_nvmrc)"
-
-    if [ -n "$nvmrc_path" ]; then
-      local nvmrc_node_version=$(nvm version "$(cat "${nvmrc_path}")")
-
-      if [ "$nvmrc_node_version" = "N/A" ]; then
-        nvm install
-      elif [ "$nvmrc_node_version" != "$node_version" ]; then
-        nvm use --silent
-      fi
-    elif [ "$node_version" != "$(nvm version default)" ]; then
-      nvm use default --silent
-    fi
-  fi
-}
-type -a nvm > /dev/null && add-zsh-hook chpwd load-nvmrc
-type -a nvm > /dev/null && load-nvmrc
-
 path=($path /usr/local/sbin)
 
 # Rails and Ruby uses the local `bin` folder to store binstubs, and nodejs
@@ -68,6 +36,7 @@ path=($path /usr/local/sbin)
 # directory that has them, and remove them again when you leave, so PATH
 # doesn't end up permanently pointing at one project's binstubs.
 _local_bin_dirs=()
+autoload -U add-zsh-hook
 update-local-bin-path() {
   local dir
   for dir in $_local_bin_dirs; do

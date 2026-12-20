@@ -52,9 +52,14 @@ fi
 dest="$(chezmoi execute-template '{{ .chezmoi.destDir }}' 2>/dev/null || true)"
 dest="${dest:-$HOME}"
 
+# Runs Ruby code against lib/json_drift.rb.
+json_drift() {
+  ruby -I "$REPO_ROOT/lib" -r json_drift -e "$@"
+}
+
 # True if $1 (a path relative to $dest) is a plain JSON file whose source and
 # target are equal as data, i.e. they differ only in key order or whitespace.
-# Anything unparseable, templated, or when python3 is missing counts as *real*
+# Anything unparseable, templated, or when ruby is missing counts as *real*
 # drift, so the fallback is to show more, never less.
 #
 # A modify_ script's source is code, not data, so there the file to compare is what
@@ -62,7 +67,7 @@ dest="${dest:-$HOME}"
 json_order_only() {
   local rel="$1" src tmp="" result=0
   [[ "$rel" == *.json ]] || return 1
-  command -v python3 >/dev/null 2>&1 || return 1
+  command -v ruby >/dev/null 2>&1 || return 1
   src="$(chezmoi source-path "$dest/$rel" 2>/dev/null)" || return 1
   [[ -f "$src" && "$src" != *.tmpl ]] || return 1
   if [[ "$(basename "$src")" == modify_* ]]; then
@@ -73,14 +78,7 @@ json_order_only() {
     fi
     src="$tmp"
   fi
-  python3 - "$src" "$dest/$rel" <<'PY' || result=$?
-import json, sys
-try:
-    with open(sys.argv[1]) as a, open(sys.argv[2]) as b:
-        sys.exit(0 if json.load(a) == json.load(b) else 1)
-except Exception:
-    sys.exit(1)
-PY
+  json_drift 'exit(JsonDrift.same?(*ARGV) ? 0 : 1)' "$src" "$dest/$rel" || result=$?
   [[ -z "$tmp" ]] || rm -f "$tmp"
   return "$result"
 }
@@ -98,25 +96,7 @@ pull_modify() {
     *) echo "  no tracked base known for $target -- edit its modify_ script by hand." >&2
        return 1 ;;
   esac
-  python3 - "$base" "$target" <<'PY'
-import json, sys
-base_path, live_path = sys.argv[1:3]
-with open(base_path) as f: base = json.load(f)
-with open(live_path) as f: live = json.load(f)
-live.pop("autoMode", None)
-
-def align(live, base):
-    # Same content as `live`, keys in `base` order first, new keys after.
-    if not (isinstance(live, dict) and isinstance(base, dict)):
-        return live
-    out = {k: align(live[k], base[k]) for k in base if k in live}
-    out.update({k: v for k, v in live.items() if k not in out})
-    return out
-
-with open(base_path, "w") as f:
-    json.dump(align(live, base), f, indent=2, ensure_ascii=False)
-    f.write("\n")
-PY
+  json_drift 'JsonDrift.merge(*ARGV)' "$base" "$target"
 }
 
 # First status column = this machine's copy changed since chezmoi last wrote it
