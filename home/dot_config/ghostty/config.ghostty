@@ -1,0 +1,36 @@
+# ~/.config/ghostty/config.ghostty
+# Starter config: carries over the Terminal.app "Pro" profile, tuned for Claude Code.
+# Look up any option: /Applications/Ghostty.app/Contents/MacOS/ghostty +explain-config <option>
+
+# --- Look (from the Pro profile) ---
+font-family = JetBrains Mono
+font-size = 14
+theme = Apple System Colors
+background = 000000
+foreground = f2f2f2
+background-opacity = 0.85
+window-width = 140
+window-height = 42
+window-padding-x = 10
+window-padding-y = 8
+window-padding-balance = true
+macos-titlebar-style = tabs
+
+# --- Keyboard (U.S. layout) ---
+# Left Option = Alt/Meta, as "Use Option as Meta key" in Terminal.
+# Right Option keeps macOS characters and dead keys (Option+u, a = ä).
+macos-option-as-alt = left
+
+# --- Behavior ---
+window-save-state = always
+mouse-hide-while-typing = true
+notify-on-command-finish = unfocused
+notify-on-command-finish-after = 30s
+shell-integration-features = ssh-terminfo,ssh-env,sudo
+
+# --- Quick terminal (global hotkey, needs Accessibility permission) ---
+keybind = global:cmd+escape=toggle_quick_terminal
+quick-terminal-position = top
+
+# --- Machine-specific overrides, optional ---
+config-file = ?local.ghostty
