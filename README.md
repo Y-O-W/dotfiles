@@ -211,6 +211,7 @@ enforces what a linter can decide; the rest is here because no tool checks it.
 
 **Exceptions.** Files chezmoi runs or names (`.chezmoiscripts/*.sh.tmpl`, `executable_*`) keep the
 names chezmoi needs. Don't restyle a `.chezmoiscripts` file: a content change makes it re-run.
+That includes the shebang: the scripts that start with `#!/bin/bash` keep it, despite the table above.
 
 **Enforcement,** both with `shellcheck --severity=warning`:
 
