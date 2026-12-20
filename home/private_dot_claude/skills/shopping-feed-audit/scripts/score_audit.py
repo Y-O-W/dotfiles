@@ -132,6 +132,12 @@ def squash(text: str) -> str:
     return re.sub(r"[\s_]+", " ", text.lower()).strip()
 
 
+def read_ids(path: Path) -> set[str]:
+    """product_ids.txt is one-column CSV: an id with a comma or a quote in it is quoted."""
+    with path.open(encoding="utf-8", newline="") as f:
+        return {row[0] for row in csv.reader(f) if row}
+
+
 def load_issue_map(path: Path | None) -> dict[str, list[str]]:
     if not path:
         return {}
@@ -188,7 +194,7 @@ def main() -> int:
     issues = issues[issues.id != "*"]
     issues["rule"] = issues.attribute + "/" + issues.code
     ids_path = a.product_ids or a.issues.parent / "product_ids.txt"
-    known = set(ids_path.read_text(encoding="utf-8").split()) if ids_path.exists() else None
+    known = read_ids(ids_path) if ids_path.exists() else None
     issue_map = load_issue_map(a.issue_map)
     rule_info, defaults = load_rule_info(a.rules or a.issues.parent / "rules.json")
 

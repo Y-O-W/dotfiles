@@ -35,4 +35,25 @@ class UpdateDevVersionsTest < Minitest::Test
     assert_equal "home/dot_ruby-version\n", git(@repo, "show", "--name-only", "--format=", "HEAD")
     assert_equal "notes.txt\n", git(@repo, "diff", "--cached", "--name-only")
   end
+
+  def test_keeps_going_when_the_pinned_ruby_line_is_no_longer_listed
+    stub_tool "rbenv", '[ "$2" = -l ] && echo 3.5.0 || true'
+
+    output, status = run_in(@repo, File.join(@repo, "bin/update-dev-versions"))
+
+    assert status.success?, output
+    assert_includes output, "3.4.x is no longer listed"
+    assert_includes output, "==> Homebrew"
+    assert_equal "3.4.1\n", File.read(File.join(@repo, "home/dot_ruby-version"))
+  end
+
+  def test_keeps_going_when_no_postgresql_version_is_found
+    stub_tool "brew"
+
+    output, status = run_in(@repo, File.join(@repo, "bin/update-dev-versions"))
+
+    assert status.success?, output
+    assert_includes output, "found no PostgreSQL version"
+    assert_includes output, "==> Rails"
+  end
 end

@@ -38,7 +38,32 @@ class LintShellTest < Minitest::Test
     assert_includes output, 'bin/a"b.sh: a command has no extension'
   end
 
+  def test_blocks_a_script_renamed_and_broken_in_one_commit
+    output, status = rename("bin/tool", "bin/renamed", append: "cd /nowhere\n")
+
+    refute status.success?, output
+    assert_includes output, "shellcheck warnings in bin/renamed"
+  end
+
+  def test_applies_the_naming_rule_to_the_new_name_of_a_renamed_script
+    output, status = rename("bin/tool", "bin/tool.sh")
+
+    refute status.success?, output
+    assert_includes output, "bin/tool.sh: a command has no extension"
+  end
+
   private
+
+  # Commits a script, renames it and runs the hook on the staged rename.
+  def rename(from, to, append: "")
+    write(File.join(@repo, from), CLEAN + ("echo line\n" * 10), executable: true)
+    git @repo, "add", "."
+    git @repo, "commit", "--quiet", "-m", "start"
+    git @repo, "mv", from, to
+    File.write(File.join(@repo, to), append, mode: "a")
+    git @repo, "add", "."
+    run_in(@repo, "sh", HOOK)
+  end
 
   def lint(files)
     files.each { |path, content| write(File.join(@repo, path), content, executable: true) }

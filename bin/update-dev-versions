@@ -25,13 +25,20 @@ changed=()
 echo "==> Ruby"
 current_ruby="$(cat "$RUBY_VERSION_FILE")"
 current_minor="${current_ruby%.*}"
-latest_patch_in_line="$(rbenv install -l 2>/dev/null \
-  | grep -E "^[[:space:]]*${current_minor//./\\.}\.[0-9]+\$" \
-  | tr -d ' ' | sort -V | tail -1)"
-latest_overall="$(rbenv install -l 2>/dev/null \
-  | grep -E '^[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+$' | tr -d ' ' | sort -V | tail -1)"
+# Every lookup ends in `|| true`: under pipefail a grep without a match would end the script here.
+listed="$(rbenv install -l 2>/dev/null || true)"
+latest_patch_in_line="$(grep -E "^[[:space:]]*${current_minor//./\\.}\.[0-9]+\$" <<<"$listed" \
+  | tr -d ' ' | sort -V | tail -1 || true)"
+latest_overall="$(grep -E '^[[:space:]]*[0-9]+\.[0-9]+\.[0-9]+$' <<<"$listed" \
+  | tr -d ' ' | sort -V | tail -1 || true)"
 
-echo "  pinned: $current_ruby | latest in ${current_minor}.x: ${latest_patch_in_line:-unknown} | latest overall: $latest_overall"
+echo "  pinned: $current_ruby | latest in ${current_minor}.x: ${latest_patch_in_line:-unknown} | latest overall: ${latest_overall:-unknown}"
+
+if [[ -z "$latest_overall" ]]; then
+  echo "  NOTE: \`rbenv install -l\` listed no Ruby versions; keeping $current_ruby."
+elif [[ -z "$latest_patch_in_line" ]]; then
+  echo "  NOTE: ${current_minor}.x is no longer listed by \`rbenv install -l\`; keeping $current_ruby."
+fi
 
 if [[ -n "$latest_patch_in_line" && "$latest_patch_in_line" != "$current_ruby" ]]; then
   # Install before the pin moves: ~/.ruby-version must never name a Ruby that isn't there, or
@@ -41,11 +48,11 @@ if [[ -n "$latest_patch_in_line" && "$latest_patch_in_line" != "$current_ruby" ]
   echo "  -> bumping pin to $latest_patch_in_line (same minor line, safe patch update)"
   echo "$latest_patch_in_line" > "$RUBY_VERSION_FILE"
   changed+=("home/dot_ruby-version")
-else
+elif [[ -n "$latest_patch_in_line" ]]; then
   echo "  -> already on the latest patch for ${current_minor}.x"
 fi
 
-if [[ "${latest_overall%.*}" != "$current_minor" ]]; then
+if [[ -n "$latest_overall" && "${latest_overall%.*}" != "$current_minor" ]]; then
   echo "  NOTE: a newer Ruby line ($latest_overall) exists. Bumping minor/major is a manual call" \
        "(check gem/native-extension compatibility first) -- edit $RUBY_VERSION_FILE yourself."
 fi
@@ -57,9 +64,11 @@ echo
 
 echo "==> PostgreSQL"
 pinned_pg_majors="$(grep -oE 'postgresql@[0-9]+' "$BREWFILE" | sort -u)"
-latest_pg_major="$(brew search '/^postgresql@[0-9]+$/' 2>/dev/null | grep -oE '[0-9]+' | sort -n | tail -1)"
-echo "  pinned: $(echo "$pinned_pg_majors" | tr '\n' ' ') | latest major available: postgresql@${latest_pg_major}"
-if ! grep -q "postgresql@${latest_pg_major}\$" <<<"$pinned_pg_majors"; then
+latest_pg_major="$(brew search '/^postgresql@[0-9]+$/' 2>/dev/null | grep -oE '[0-9]+' | sort -n | tail -1 || true)"
+echo "  pinned: $(echo "$pinned_pg_majors" | tr '\n' ' ') | latest major available: ${latest_pg_major:-unknown}"
+if [[ -z "$latest_pg_major" ]]; then
+  echo "  NOTE: \`brew search\` found no PostgreSQL version."
+elif ! grep -q "postgresql@${latest_pg_major}\$" <<<"$pinned_pg_majors"; then
   echo "  NOTE: postgresql@${latest_pg_major} exists and isn't pinned. Moving to a new major version needs" \
        "pg_upgrade or a dump/restore of your databases -- do this deliberately, not via this script."
 fi
