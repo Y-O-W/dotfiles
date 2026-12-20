@@ -8,7 +8,7 @@ Usage:
     python3 -m scripts.check_skill_backup --harvest   # also copy account-only skills to disk
 
 Why this exists: Claude Desktop has no export for skills, so a skill created only
-in its UI exists solely on the account. Desktop's cache holds a complete copy of
+in its UI exists solely on the account. Desktop's cache holds a copy of
 every account skill, which makes the copy-out possible, but it is only a cache:
 run this soon after creating or uploading a skill.
 
@@ -20,8 +20,8 @@ also has a home: its repo. It counts as backed up when the clone is clean and th
 commit it's checked out at exists on its remote, as a branch or a tag.
 
 What it checks
-  1. Every user skill registered on the account (Desktop manifest, creatorType
-     "user") has a home. Anthropic's own skills are skipped: the account provides
+  1. Every user skill registered on the account (your uploads in Desktop's
+     plugin manifest) has a home. Anthropic's own skills are skipped: the account provides
      them.
   2. Every skill folder in ~/.claude/skills is tracked. (Claude Code's own `synced/`
      cache is skipped.)
@@ -32,7 +32,8 @@ does not touch the repo itself: chezmoi renames some files in its source tree, s
 it do the adding. Read-only otherwise.
 
 Exit code: 0 if every skill has a pushed home, 1 if anything needs attention,
-2 if no Claude Desktop bundle or no chezmoi was found.
+2 if no Claude Desktop plugin cache or no chezmoi was found, or the cache format
+is not recognized.
 """
 
 import shutil
@@ -40,7 +41,8 @@ import subprocess
 import sys
 from pathlib import Path
 
-from scripts.verify_desktop_registration import CODE_SKILLS, find_bundles, load_manifest
+from scripts.verify_desktop_registration import (CODE_SKILLS, account_skills, find_bundles,
+                                                 report_format_problems)
 
 
 def run(*cmd, cwd=None):
@@ -127,7 +129,9 @@ def main():
 
     bundles = find_bundles()
     if not bundles:
-        print("No Claude Desktop skills bundle found on this machine. Nothing to check.")
+        print("No Claude Desktop plugin cache found on this machine. Nothing to check.")
+        return 2
+    if report_format_problems(bundles):
         return 2
     tracked = managed_skill_dirs()
     if tracked is None:
@@ -136,13 +140,12 @@ def main():
     externals = external_skill_dirs()
 
     problems = 0
-    account_user = {}  # name -> Desktop bundle that has its folder
+    account_user = {}  # name -> its folder in Desktop's cache
     for bundle in bundles:
-        for s in load_manifest(bundle / "manifest.json"):
-            if s.get("creatorType") == "user":
-                account_user[s["name"]] = bundle
+        for name, (_, folder) in account_skills(bundle).items():
+            account_user[name] = folder
 
-    print("Skills registered on the account by you (creatorType: user):")
+    print("Skills registered on the account by you (your uploads):")
     for name in sorted(account_user):
         on_disk = (CODE_SKILLS / name / "SKILL.md").exists()
         if name in externals:
@@ -152,8 +155,8 @@ def main():
         elif name in tracked:
             state = backup_state(name)
             note = {"ok": "backed up (tracked, committed, pushed)",
-                    "drift": "live folder has changes NOT yet pulled into the repo: "
-                             f"bin/sync-dotfiles ~/.claude/skills/{name}",
+                    "drift": "live folder and repo differ: check chezmoi diff first, then "
+                             "chezmoi apply (repo is newer) or bin/sync-dotfiles (live is newer)",
                     "new-files": "live folder has files the repo doesn't track: "
                                  "chezmoi unmanaged ~/.claude/skills/" + name,
                     "uncommitted": "tracked, but has UNCOMMITTED changes: commit and push",
@@ -168,7 +171,7 @@ def main():
         else:
             problems += 1
             print(f"  ❌ {name}: exists ONLY on the account (no home anywhere)")
-            src = account_user[name] / "skills" / name
+            src = account_user[name]
             if harvest and (src / "SKILL.md").exists():
                 dest = CODE_SKILLS / name
                 shutil.copytree(src, dest, ignore=shutil.ignore_patterns("__pycache__", ".DS_Store", "*.skill"))

@@ -2,27 +2,27 @@
 """
 Check whether skills are registered with Claude Desktop (Chat / Cowork), and
 whether they have reached Claude Code's synced mirror. Read-only: it never
-writes to Desktop's bundle or to manifest.json.
+writes to Desktop's cache or to manifest.json.
 
 Usage:
     python -m scripts.verify_desktop_registration <skill-name> [<skill-name> ...]
 
-Why this exists: Desktop only loads skills registered on the user's account; a
-folder copied into its skills-plugin bundle is deleted at the next sync
-("orphans cleaned"). The only signal that an upload worked is the skill showing
-up in the bundle's manifest.json as a user skill, so that's what this checks.
+Why this exists: Desktop only loads skills registered on the user's account. An
+uploaded skill is stored as a plugin in Desktop's cache, listed in
+rpm/manifest.json with its files in rpm/<plugin-id>/skills/<name>/. The only
+signal that an upload worked is the skill showing up there, so that's what this
+checks.
 
 It also compares each copy's content with the personal copy in
 ~/.claude/skills/<name>/ (the deployment target of the skill's home in the
 dotfiles repo). A Desktop copy that differs from the personal copy is stale:
 re-zip and re-upload. The synced mirror can differ only because it lags.
 
-Exit code: 0 if every named skill is registered and enabled in Desktop's
-manifest and its Desktop copy matches the personal copy, 1 if any is not or
-does not, 2 if no Desktop bundle exists on this machine.
+Exit code: 0 if every named skill is one of your uploads in Desktop's manifest
+and its Desktop copy matches the personal copy, 1 if any is not or does not, 2 if
+no Desktop plugin cache exists on this machine or its format is not recognized.
 The Claude Code mirror and duplicate-copy findings are reported as notes, not
-failures: that mirror syncs on Claude Code's own schedule (session start, then
-roughly every 10 minutes) so it can lag behind an upload.
+failures: that mirror can be far behind an upload.
 """
 
 import hashlib
@@ -35,11 +35,12 @@ HOME = Path.home()
 # macOS path is confirmed. The other two are educated guesses (see
 # references/deployment-locations.md) and are only searched, never assumed.
 DESKTOP_BASES = [
-    HOME / "Library/Application Support/Claude/local-agent-mode-sessions/skills-plugin",
-    HOME / "AppData/Roaming/Claude/local-agent-mode-sessions/skills-plugin",
-    HOME / ".config/Claude/local-agent-mode-sessions/skills-plugin",
+    HOME / "Library/Application Support/Claude/local-agent-mode-sessions",
+    HOME / "AppData/Roaming/Claude/local-agent-mode-sessions",
+    HOME / ".config/Claude/local-agent-mode-sessions",
 ]
 CODE_SKILLS = HOME / ".claude/skills"
+CODE_SYNCED = HOME / ".claude/plugins/synced"
 IGNORED_FILES = {".DS_Store"}
 
 
@@ -56,15 +57,63 @@ def fingerprint(folder):
 
 def load_manifest(path):
     try:
-        return json.loads(path.read_text()).get("skills", [])
+        return json.loads(path.read_text()).get("plugins", [])
     except (OSError, ValueError):
         return []
 
 
 def find_bundles():
-    """Every <base>/<account>/<install>/ that has a manifest.json."""
+    """Every <base>/<id>/<id>/rpm/ that has a manifest.json."""
     return sorted(m.parent for base in DESKTOP_BASES if base.is_dir()
-                  for m in base.glob("*/*/manifest.json"))
+                  for m in base.glob("*/*/rpm/manifest.json"))
+
+
+def is_own_upload(entry):
+    """Is this manifest entry a skill you uploaded or authored yourself?"""
+    return entry.get("isOwnUpload") is True and entry.get("installedBy") == "user"
+
+
+def format_problems(bundle):
+    """Why this manifest can't be trusted, as a list of messages (empty if fine).
+    The format is internal to Desktop, so a renamed field must be reported
+    instead of silently making your uploads look like someone else's."""
+    try:
+        plugins = json.loads((bundle / "manifest.json").read_text())["plugins"]
+        problems = []
+        for e in plugins:
+            name, kind = e.get("name", "?"), e.get("marketplaceKind")
+            if kind is None:
+                problems.append(f"{name}: no marketplaceKind field")
+            elif is_own_upload(e):
+                if not any((bundle / e["id"] / "skills").glob("*/SKILL.md")):
+                    problems.append(f"{name}: your upload, but no skills/*/SKILL.md")
+            elif kind == "account_uploads" and e.get("isOwnUpload") is not False:
+                problems.append(f"{name}: an upload, but isOwnUpload={e.get('isOwnUpload')!r}, "
+                                f"installedBy={e.get('installedBy')!r}")
+        return problems
+    except (OSError, ValueError, KeyError, TypeError, AttributeError) as err:
+        return [f"manifest.json can't be read as expected ({type(err).__name__}: {err})"]
+
+
+def report_format_problems(bundles):
+    """Print every format problem. True if there were any."""
+    found = [(b, p) for b in bundles for p in format_problems(b)]
+    for bundle, problem in found:
+        print(f"⚠️  {bundle}: {problem}")
+    if found:
+        print("Desktop's format may have changed, so no verdict is possible. "
+              "Update scripts/verify_desktop_registration.py.")
+    return bool(found)
+
+
+def account_skills(bundle):
+    """{skill name: (manifest entry, skill folder)} for your own uploads."""
+    found = {}
+    for entry in load_manifest(bundle / "manifest.json"):
+        if is_own_upload(entry):
+            for skill_md in (bundle / entry["id"] / "skills").glob("*/SKILL.md"):
+                found[skill_md.parent.name] = (entry, skill_md.parent)
+    return found
 
 
 def main():
@@ -75,71 +124,53 @@ def main():
 
     bundles = find_bundles()
     if not bundles:
-        print("No Claude Desktop skills bundle found on this machine "
+        print("No Claude Desktop plugin cache found on this machine "
               "(Desktop not installed, or agent mode never used). Nothing to verify.")
         return 2
+    if report_format_problems(bundles):
+        return 2
 
-    synced = {}       # skill name -> synced manifest entry, across all synced buckets
-    synced_dirs = {}  # skill name -> folder of the synced copy
-    for m in (CODE_SKILLS / "synced").glob("*/manifest.json"):
-        for s in load_manifest(m):
-            synced[s["name"]] = s
-            synced_dirs[s["name"]] = m.parent / s["name"]
+    synced_dirs = {p.parent.name: p.parent for p in CODE_SYNCED.glob("*/*/skills/*/SKILL.md")}
 
     all_ok = True
     stale = False
     for bundle in bundles:
-        print(f"Desktop bundle: {bundle}")
-        entries = {s["name"]: s for s in load_manifest(bundle / "manifest.json")}
+        print(f"Desktop plugin cache: {bundle}")
+        entries = account_skills(bundle)
         for name in names:
-            entry = entries.get(name)
-            folder = (bundle / "skills" / name / "SKILL.md").exists()
-            if entry and entry.get("enabled") and folder:
-                kind = entry.get("creatorType", "?")
-                print(f"  ✅ {name}: registered ({kind} skill, enabled, "
-                      f"updated {entry.get('updatedAt')}, folder present)")
-                personal_dir = CODE_SKILLS / name
-                if (personal_dir / "SKILL.md").exists():
-                    if fingerprint(bundle / "skills" / name) == fingerprint(personal_dir):
-                        print("     content matches the personal copy")
-                    else:
-                        stale = True
-                        print("  ❌ " + name + ": Desktop copy DIFFERS from the personal copy. "
-                              "The personal copy is the source (dotfiles repo), so the account "
-                              "copy is stale: re-zip and re-upload (package_skill.py --zip).")
-            else:
+            if name not in entries:
                 all_ok = False
-                why = ("not in manifest.json" if not entry
-                       else "disabled in manifest" if not entry.get("enabled")
-                       else "listed in manifest but folder missing")
-                print(f"  ❌ {name}: {why}")
+                print(f"  ❌ {name}: not among your uploads")
+                continue
+            entry, folder = entries[name]
+            print(f"  ✅ {name}: registered (updated {entry.get('updatedAt')})")
+            personal_dir = CODE_SKILLS / name
+            if (personal_dir / "SKILL.md").exists():
+                if fingerprint(folder) == fingerprint(personal_dir):
+                    print("     content matches the personal copy")
+                else:
+                    stale = True
+                    print("  ❌ " + name + ": Desktop copy DIFFERS from the personal copy. "
+                          "The personal copy is the source (dotfiles repo), so the account "
+                          "copy is stale: re-zip and re-upload (package_skill.py --zip).")
 
     print("\nClaude Code (synced mirror and personal copies):")
     for name in names:
-        in_sync = name in synced
+        in_sync = name in synced_dirs
         personal = (CODE_SKILLS / name / "SKILL.md").exists()
         print(f"  {name}: synced mirror {'yes' if in_sync else 'not yet'}"
               f"; personal copy {'yes' if personal else 'no'}")
         if in_sync and personal:
-            print("    note: duplicate, no collision. /" + name + " runs the personal copy; "
-                  "/anthropic-skills:" + name + " runs the synced one (Claude Code docs; "
-                  "observed 2026-10-18).")
-            mirror = synced_dirs.get(name)
-            if mirror and mirror.is_dir():
-                if fingerprint(mirror) == fingerprint(CODE_SKILLS / name):
-                    print("    synced mirror content matches the personal copy")
-                else:
-                    print("    note: synced mirror content DIFFERS from the personal copy. "
-                          "The mirror can lag an upload by about 10 minutes; if it still "
-                          "differs later, the account copy is stale: re-upload.")
-        if not in_sync:
-            print("    note: Claude Code syncs account skills at session start and "
-                  "about every 10 minutes, so this can lag an upload.")
+            print("    note: both load, under different names. /" + name + " runs the personal "
+                  "copy; /" + name + ":" + name + " runs the synced one.")
+            if fingerprint(synced_dirs[name]) != fingerprint(CODE_SKILLS / name):
+                print("    note: synced mirror content DIFFERS from the personal copy. The "
+                      "mirror can be far behind; go by the Desktop result above.")
 
     if not all_ok:
         print("\nNot registered means: upload the zip via Customize > Skills > + > "
               "Create skill > Upload a skill. Do not copy folders into the bundle "
-              "or edit manifest.json; Desktop deletes unregistered folders on its next sync.")
+              "or edit manifest.json; neither registers anything.")
     return 0 if (all_ok and not stale) else 1
 
 
