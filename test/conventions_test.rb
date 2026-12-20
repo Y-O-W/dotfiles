@@ -51,6 +51,11 @@ class ConventionsTest < Minitest::Test
     assert_empty(listed.reject { |path| File.file?(File.join(ROOT, path)) })
   end
 
+  # CI installs gems into vendor/bundle inside the checkout.
+  def test_installed_gems_are_not_checked
+    assert system("git", "-C", ROOT, "check-ignore", "--quiet", "vendor/bundle/gems/x/ext/x.c")
+  end
+
   def test_every_lib_file_has_a_test
     assert_empty Conventions.untested_libs(ROOT), "add test/<same path>_test.rb"
   end
