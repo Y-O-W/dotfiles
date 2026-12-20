@@ -15,7 +15,7 @@
 
 - [x] 3.1 Run the `test` job in `.github/workflows/ci.yml` on a matrix of `ubuntu-latest` and `macos-latest` with `fail-fast: false`, installing `shellcheck` when missing. Verify both runs pass on the pull request
 - [x] 3.2 Describe the test flow in the README "Shell scripts" section, and update "Code in this repo" to say CI runs on both systems. Verify against the workflow
-- [ ] 3.3 With the owner's go-ahead, require `test (ubuntu-latest)` and `test (macos-latest)` in the `protect-main` ruleset. Verify with `gh api repos/Y-O-W/dotfiles/rulesets/26270217`
+- [x] 3.3 With the owner's go-ahead, require `test (ubuntu-latest)` and `test (macos-latest)` in the `protect-main` ruleset. Verify with `gh api repos/Y-O-W/dotfiles/rulesets/26270217`
 
 ## 4. Integration
 
