@@ -65,5 +65,6 @@
     ],
     "extensions.ignoreRecommendations": true,
     "python.analysis.typeCheckingMode": "standard",
-    "claudeCode.newLook": true
+    "claudeCode.newLook": true,
+    "claudeCode.hideOnboarding": true
 }

@@ -68,7 +68,7 @@ git sweep                            # 5. delete merged local branches
 | `dot_config/ghostty/config.ghostty` | Ghostty, the default terminal since 2026-12-20 (Terminal.app is the fallback); machine-only overrides go in an untracked `~/.config/ghostty/local.ghostty` |
 | `dot_irbrc`, `dot_pryrc`, `dot_rspec` | IRB, Pry, RSpec |
 | `dot_vimrc.tmpl`, `dot_vim/plugin/stdheader.vim` | Vim (42 Norm) and the 42 header plugin |
-| `dot_Brewfile`, `dot_ruby-version` | Homebrew snapshot, pinned rbenv Ruby |
+| `dot_Brewfile`, `dot_ruby-version`, `dot_rbenv/default-gems` | Homebrew snapshot, pinned rbenv Ruby, gems for every new Ruby |
 | `dot_rails-templates/rails_new.rb` | template for the `rails-new` alias |
 | `private_dot_ssh/private_config` | `~/.ssh/config` (0600) |
 | `private_dot_claude/` | `~/.claude/` ([Claude Code](#claude-code)) |
@@ -152,6 +152,10 @@ to copy them out of Desktop's cache).
 ## Dev environment
 
 - **Ruby:** the global pin is `home/dot_ruby-version`; existing apps keep their own.
+  `rbenv-default-gems` installs the gems in `~/.rbenv/default-gems` (now `ruby-lsp`, which the
+  Claude Code `ruby-lsp` plugin needs) into every Ruby after `rbenv install`. A failing gem only
+  prints an error, so check with `gem list ruby-lsp` after a bump. Rubies installed before the
+  plugin need a manual `RBENV_VERSION=<version> gem install <gem>`.
 - **PostgreSQL:** 17 on port 5433 for new apps, beside `postgresql@15` on 5432. `rails-new my_app`
   runs `rails new -d postgresql -m ~/.rails-templates/rails_new.rb`, which sets `port: 5433`.
 - **`bin/update-dev-versions`** (run it on a branch; it commits):

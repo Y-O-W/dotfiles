@@ -1,0 +1,12 @@
+# ~/.rbenv/default-gems: gems that rbenv-default-gems installs into every Ruby right after
+# `rbenv install` succeeds (rbenv install, bin/update-dev-versions, the bootstrap script).
+# Format: one gem per line, optionally followed by a version or `--pre`. Lines starting
+# with `#` are skipped. A failing gem only prints an error; the Ruby install still succeeds.
+
+# Only tools that must exist in every Ruby, unpinned (personal tools float, #84). Gems an app
+# pins in its Gemfile (rubocop, brakeman, minitest) stay there; `rails` for `rails new` comes
+# from the bootstrap script, in the pinned Ruby only.
+
+# Language server for editors and the Claude Code ruby-lsp plugin, which starts the
+# `ruby-lsp` of whichever Ruby the current folder uses.
+ruby-lsp
