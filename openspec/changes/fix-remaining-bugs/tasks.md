@@ -8,7 +8,7 @@
 ## 2. Feed scoring
 
 - [x] 2.1 Add `test/score_audit_test.rb`: score a fixture whose ids hold a space, a comma and a quote, written as `feed_audit.py` writes them, through `uv run`. Verify it fails
-- [ ] 2.2 Add the `astral-sh/setup-uv` step to `.github/workflows/ci.yml` and verify the test runs in CI
+- [x] 2.2 Add the `astral-sh/setup-uv` step to `.github/workflows/ci.yml` and verify the test runs in CI
 - [x] 2.3 Read `product_ids.txt` with `csv.reader` in `score_audit.py` and verify the test passes
 
 ## 3. Eval viewer port
