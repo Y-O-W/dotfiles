@@ -84,8 +84,10 @@ Not managed: `bin/`, `vendor/`, `README.md`, `LICENSE`. Untracked on purpose: Cl
 
 ## Shell
 
-- **oh-my-zsh** with `zsh-autosuggestions` and `zsh-syntax-highlighting`, and the Starship prompt.
-  `omz update` skips the two plugins; `bin/update-dev-versions` updates them.
+- **oh-my-zsh** with `zsh-syntax-highlighting` (kept last in `plugins=`), and the Starship prompt.
+  `zsh-autosuggestions` is cloned by the setup script but not loaded, on purpose: its grey inline
+  suggestions are distracting. `omz update` skips both custom plugins; `bin/update-dev-versions`
+  updates them.
 - **Project `bin/` and `node_modules/.bin`** join the *end* of `PATH` while you're in the
   directory, so a repo can't shadow `git` or `ls`. Run a project command that shares a global name
   as `bin/<cmd>` or `npx <cmd>`; `rails` finds the app's `bin/rails` itself.
