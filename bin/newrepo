@@ -54,11 +54,12 @@ is_secret_path() {
 
 check_staged_secrets() {
   local path found=()
-  while IFS= read -r path; do
+  # -z: without it git quotes and escapes unusual names, and the patterns miss them.
+  while IFS= read -r -d '' path; do
     if is_secret_path "$path"; then
       found+=("$path")
     fi
-  done < <(git diff --cached --name-only)
+  done < <(git diff --cached --name-only -z)
   if [[ ${#found[@]} -gt 0 ]]; then
     printf 'newrepo: refusing to commit, secret-looking files are staged:\n' >&2
     printf '  %s\n' "${found[@]}" >&2
