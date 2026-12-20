@@ -61,7 +61,7 @@ skill-name/
 
 ### Test cases
 
-Write at least three realistic prompts, the kind a real user would type, including at least one the skill must *not* handle. Save them to `evals/evals.json` and run them as far as the tier below calls for, then show them with the results. Add assertions while runs are in progress. Full schema in `references/schemas.md`.
+Write realistic prompts, the kind a real user would type, as many as the tier below runs: none for tier 0, one for tier 1, two or three for tier 2. Prompts the skill must *not* handle test triggering, so they belong in the trigger check queries, not here. Save them to `evals/evals.json` and run them as far as the tier below calls for, then show them with the results. Add assertions while runs are in progress. Full schema in `references/schemas.md`.
 
 ```json
 {"skill_name": "example-skill", "evals": [{"id": 1, "prompt": "User's task prompt", "expected_output": "Description of expected result", "files": []}]}
@@ -74,13 +74,15 @@ A subagent test run costs roughly 50k to 100k tokens, so match the testing to wh
 | Tier | What runs | Rough cost |
 |---|---|---|
 | 0 Static | `quick_validate.py`, plus any bundled script run directly on a fixture | none |
-| 1 Smoke | one realistic prompt, with the skill only, checked inline | one run |
+| 1 Smoke | one realistic prompt, with the skill only, in a subagent | one run |
 | 2 Compare | two or three prompts, with skill and baseline, graded inline; reuse the baseline across iterations | four to six runs, then half that |
 | Trigger check | about six near-miss queries, one run each, only when `description` changed | six short sessions |
 
 The full routine below (viewer, benchmark, grader subagents, description optimization loop) runs only when the user asks for it.
 
 Run the tiers in order from 0 and stop at the tier the change needs. Tiers 0 to 2 run unattended.
+
+Tier 1 and 2 prompts run in subagents, because a fresh context can't lean on what you already know about the skill. "Inline" refers to grading: check the outputs yourself, without grader subagents. Without subagents, see `references/environments.md`.
 
 | Change | Stop after |
 |---|---|
@@ -115,6 +117,8 @@ Execute this task:
 ```
 
 **Baseline:** for a new skill, no skill at all (same prompt, save to `without_skill/outputs/`). For an existing skill, the old version: before editing, `cp -r <skill-path> <workspace>/skill-snapshot/`, point the baseline at the snapshot, and save to `old_skill/outputs/`.
+
+If the skill was already edited, take the snapshot from git: the last commit for uncommitted edits, otherwise the commit before the edit (`git show <commit>:<path>` for each file). A chezmoi source tree prefixes some file names (`executable_`, `literal_`), so restore the real names in the snapshot. With no earlier version anywhere, use `without_skill` and say so in the report.
 
 Write an `eval_metadata.json` in each eval directory (assertions may be empty for now), with a descriptive `eval_name` (also used for the directory). Recreate it for any new or modified eval prompt; it doesn't carry over between iterations.
 
