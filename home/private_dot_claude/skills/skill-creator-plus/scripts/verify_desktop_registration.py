@@ -16,13 +16,14 @@ checks.
 It also compares each copy's content with the personal copy in
 ~/.claude/skills/<name>/ (the deployment target of the skill's home in the
 dotfiles repo). A Desktop copy that differs from the personal copy is stale:
-re-zip and re-upload. The synced mirror can differ only because it lags.
+re-zip and re-upload. The synced mirror can differ only because no
+new Claude Code session has started since the upload.
 
 Exit code: 0 if every named skill is one of your uploads in Desktop's manifest
 and its Desktop copy matches the personal copy, 1 if any is not or does not, 2 if
 no Desktop plugin cache exists on this machine or its format is not recognized.
 The Claude Code mirror and duplicate-copy findings are reported as notes, not
-failures: that mirror can be far behind an upload.
+failures: that mirror only syncs when Claude Code starts.
 """
 
 import hashlib
@@ -71,6 +72,19 @@ def find_bundles():
 def is_own_upload(entry):
     """Is this manifest entry a skill you uploaded or authored yourself?"""
     return entry.get("isOwnUpload") is True and entry.get("installedBy") == "user"
+
+
+def synced_skill_dirs(root=None):
+    """{skill name: folder} of Claude Code's synced copies. A new version can land
+    beside the old one as <plugin>~g2, ~g3, ..., so keep the highest number."""
+    found = {}
+    for skill_md in (root or CODE_SYNCED).glob("*/*/skills/*/SKILL.md"):
+        _, _, number = skill_md.parents[2].name.partition("~g")
+        generation = int(number) if number.isdigit() else 1
+        name = skill_md.parent.name
+        if name not in found or generation > found[name][0]:
+            found[name] = (generation, skill_md.parent)
+    return {name: folder for name, (_, folder) in found.items()}
 
 
 def format_problems(bundle):
@@ -130,7 +144,7 @@ def main():
     if report_format_problems(bundles):
         return 2
 
-    synced_dirs = {p.parent.name: p.parent for p in CODE_SYNCED.glob("*/*/skills/*/SKILL.md")}
+    synced_dirs = synced_skill_dirs()
 
     all_ok = True
     stale = False
@@ -165,7 +179,7 @@ def main():
                   "copy; /" + name + ":" + name + " runs the synced one.")
             if fingerprint(synced_dirs[name]) != fingerprint(CODE_SKILLS / name):
                 print("    note: synced mirror content DIFFERS from the personal copy. The "
-                      "mirror can be far behind; go by the Desktop result above.")
+                      "mirror syncs when Claude Code starts; go by the Desktop result above.")
 
     if not all_ok:
         print("\nNot registered means: upload the zip via Customize > Skills > + > "

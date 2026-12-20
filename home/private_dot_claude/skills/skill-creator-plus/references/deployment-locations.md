@@ -36,9 +36,13 @@ specifically the block-scalar `description` that breaks discovery.
 **Account skills also arrive here.** Uploaded skills reach Claude Code as
 "My Uploads" plugins under
 `~/.claude/plugins/synced/<account>_<install>/<name>/skills/<name>/`, listed as
-`/<name>:<name>`. That folder is a runtime cache: never edit or commit it. It can
-be far behind the account (observed 2026-12-20: not refreshed since 2026-12-09),
-so don't use it to confirm an upload. The older location,
+`/<name>:<name>`. That folder is a runtime cache: never edit or commit it. In
+terminal sessions it syncs once, in the background, each time Claude Code starts
+([docs](https://code.claude.com/docs/en/plugins/loading.md)), not periodically,
+so an upload shows up only after a new session. A new version can land beside the
+old one in `<name>~g2`, `~g3` and so on (observed 2026-12-20). `/reload-plugins`
+loads a downloaded change into an open session. Confirm uploads with Desktop's
+cache, not this folder. The older location,
 `~/.claude/skills/synced/`, now holds only Anthropic's skills.
 
 ## Claude Desktop (Chat and agent/Cowork mode)
@@ -104,7 +108,7 @@ skill whose name already exists **replaces it in place** — verified on
 `backingPluginId` (only `updatedAt` moved), the bundle folder matched the
 local copy file for file, and the sync logged `1 downloaded, 0 failed,
 0 removed, 0 orphans cleaned`. No stale duplicate is left behind. The
-Claude Code synced copy can lag far behind.
+Claude Code synced copy updates the next time Claude Code starts.
 
 ### Confirming it worked
 
