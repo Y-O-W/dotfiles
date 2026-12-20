@@ -10,9 +10,16 @@ permissions:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    # macOS tests the shell scripts on bash 3.2, Ubuntu on a current bash.
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v7
+      - name: Install shellcheck
+        run: command -v shellcheck || brew install shellcheck
       - uses: ruby/setup-ruby@v1
         with:
           bundler-cache: true

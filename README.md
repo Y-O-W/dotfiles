@@ -213,8 +213,8 @@ bundle exec rake test                # tests only
 
 `test/conventions_test.rb` fails on a `lib/` file without a test, and on a file that isn't Ruby,
 shell (`sh`, `bash`, `zsh`) or one of the environment's file types, judged by extension and
-shebang. The list is in `lib/conventions.rb`. CI (`.github/workflows/ci.yml`) runs `rake` on every PR. It can't check that the test or the
-spec came first.
+shebang. The list is in `lib/conventions.rb`. CI (`.github/workflows/ci.yml`) runs `rake` on every PR, on Ubuntu and macOS. It can't check that
+the test or the spec came first.
 
 **Another language** only if Ruby can't do the job: add the file and the reason to
 `test/exceptions.txt`. The Python that predates the rule is in `test/grandfathered.txt`; remove a
@@ -240,6 +240,14 @@ enforces what a linter can decide; the rest is here because no tool checks it.
 | Errors | A `die()` printing `<script>: <message>` to stderr, exit 1; exit 2 for a usage error. Check each dependency with `command -v` first. |
 | Safety | Quote every expansion. `[[ ]]` over `[ ]`. `local` in functions. `mktemp` plus `trap ... EXIT`, so a failed run leaves nothing half-built. `--` before user arguments. `printf` over `echo` for data. Guard `"${arr[@]}"` with a length test (bash 3.2 with `set -u` fails on an empty array). |
 | Lint | `shellcheck` clean; a `# shellcheck disable=SCxxxx` needs a reason on the same line. Format by hand (2 spaces); `shfmt` would rewrite the aligned one-line `case` arms. |
+
+**Testing.** `bundle exec rake` covers shell scripts in two ways, locally and in CI:
+
+- A test runs `shellcheck --severity=warning` on every `sh` and `bash` script and `.sh`/`.bash`
+  library in the repo, except chezmoi templates.
+- A test that runs a script includes `Sandbox` (`test/sandbox.rb`), which puts `/bin/bash` first on
+  `PATH`: 3.2 on macOS, even with a Homebrew bash installed, and a current bash on Ubuntu. Only the
+  lines a test executes are checked on 3.2.
 
 **Exceptions.** Files chezmoi runs or names (`.chezmoiscripts/*.sh.tmpl`, `executable_*`) keep the
 names chezmoi needs. Don't restyle a `.chezmoiscripts` file: a content change makes it re-run.
