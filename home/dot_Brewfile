@@ -48,6 +48,8 @@ brew "pygments"
 brew "python-tk@3.14"
 # Ruby version manager
 brew "rbenv"
+# Auto-installs gems for Ruby installs
+brew "rbenv-default-gems"
 # Static analysis and lint tool, for (ba)sh scripts
 brew "shellcheck"
 # Cross-shell prompt for astronauts
