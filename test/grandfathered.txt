@@ -1,0 +1,17 @@
+home/private_dot_claude/hooks/executable_epic-handoff-nudge.py
+home/private_dot_claude/hooks/executable_shell-write-guard.py
+home/private_dot_claude/hooks/executable_skill-usage-tracker.py
+home/private_dot_claude/skills/shopping-feed-audit/scripts/feed_audit.py
+home/private_dot_claude/skills/shopping-feed-audit/scripts/score_audit.py
+home/private_dot_claude/skills/skill-creator-plus/eval-viewer/generate_review.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/aggregate_benchmark.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/check_skill_backup.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/empty___init__.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/generate_report.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/improve_description.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/literal_run_eval.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/literal_run_loop.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/package_skill.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/quick_validate.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/utils.py
+home/private_dot_claude/skills/skill-creator-plus/scripts/verify_desktop_registration.py

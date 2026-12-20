@@ -1,0 +1,13 @@
+schema: spec-driven
+skillsScope: project
+
+context: |
+  New code is Ruby, tested with Minitest. Shell is allowed for what runs on the machine itself.
+  Propose another language only if Ruby can't do the job, and say why.
+  Existing scripts are changed in their own language unless a change says to rewrite them.
+  home/ is the chezmoi source root: files there are deployed to $HOME.
+
+rules:
+  tasks:
+    - Put each failing Minitest test before the task that implements it
+    - End with `bundle exec rake`
