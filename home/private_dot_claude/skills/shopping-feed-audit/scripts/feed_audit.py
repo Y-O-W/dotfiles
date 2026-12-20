@@ -42,6 +42,7 @@ Rule thresholds reflect the Merchant Center spec as of 2026-12.
 from __future__ import annotations
 
 import argparse
+import functools
 import json
 import re
 import sys
@@ -507,226 +508,263 @@ def shared_count(key: pd.Series, group: pd.Series, mask: pd.Series) -> pd.Series
     return key.map(pairs["k"].value_counts()).where(mask, 0).fillna(0)
 
 
-def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[str, str]],
-          cats: pd.DataFrame | None, taxonomy_version: str = "unknown") -> tuple[pd.DataFrame, list[str]]:
-    parts: list[pd.DataFrame] = []
-    notes: list[str] = []
-    has = set(df.columns)
-    idx = df.index
-    s = lambda name: col(df, name)  # noqa: E731
+class Findings:
+    """What the checks of one audit share: cached columns, and the findings and notes so far."""
 
-    ids = s("id")
-    pid = ids.where(ids != "", pd.Series("row" + (idx + 2).astype(str), index=idx))
+    def __init__(self, df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[str, str]],
+                 cats: pd.DataFrame | None, taxonomy_version: str) -> None:
+        self.nums, self.tables, self.cats, self.taxonomy_version = nums, tables, cats, taxonomy_version
+        self.has = set(df.columns)
+        self.idx = df.index
+        self.parts: list[pd.DataFrame] = []
+        self.notes: list[str] = []
+        # A stripped column, computed once. Checks derive from it and never change it in place.
+        self.s = functools.cache(lambda name: col(df, name))
+        ids = self.s("id")
+        self.pid = ids.where(ids != "", pd.Series("row" + (self.idx + 2).astype(str), index=self.idx))
+        group = self.s("item_group_id")
+        self.gk = group.where(group != "", self.pid)  # product group key: variants share it
 
-    def add(mask: pd.Series, attr: str, sev: str, code: str, detail) -> None:
+    def add(self, mask: pd.Series, attr: str, sev: str, code: str, detail) -> None:
         mask = mask.fillna(False).astype(bool)
         if not mask.any():
             return
         d = detail[mask] if isinstance(detail, pd.Series) else detail
-        parts.append(pd.DataFrame({"id": pid[mask], "attribute": attr, "severity": sev,
-                                   "code": code, "detail": d}))
+        self.parts.append(pd.DataFrame({"id": self.pid[mask], "attribute": attr, "severity": sev,
+                                        "code": code, "detail": d}))
 
-    def enum_check(attr: str, required: bool) -> pd.Series | None:
+    def enum_check(self, attr: str, required: bool) -> pd.Series | None:
         """Validate an enum column through its synonym table; return canonical values."""
-        if attr not in has:
+        if attr not in self.has:
             return None
-        raw = s(attr)
+        raw = self.s(attr)
         low = raw.str.lower()
-        canon = low.map(tables[attr])
+        canon = low.map(self.tables[attr])
         unknown = canon.isna() & (low != "" if not required else True)
-        add(unknown, attr, "error", "invalid-value", raw.where(raw != "", "empty"))
+        self.add(unknown, attr, "error", "invalid-value", raw.where(raw != "", "empty"))
         moved = canon.notna() & (low != canon)
         if moved.any():
             pairs = pd.DataFrame({"v": low[moved], "c": canon[moved]}).value_counts()
-            notes.extend(f"{attr}: '{v}' read as {c} ({n} products)" for (v, c), n in pairs.items())
+            self.notes.extend(f"{attr}: '{v}' read as {c} ({n} products)" for (v, c), n in pairs.items())
         return canon
 
+
+def check_columns(f: Findings) -> None:
     for name in ("id", "title", "description", "link", "image_link", "availability", "price"):
-        if name not in has:
-            parts.append(pd.DataFrame({"id": ["*"], "attribute": name, "severity": "error",
-                                       "code": "column-missing",
-                                       "detail": f"required attribute `{name}` not in export"}))
+        if name not in f.has:
+            f.parts.append(pd.DataFrame({"id": ["*"], "attribute": name, "severity": "error",
+                                         "code": "column-missing",
+                                         "detail": f"required attribute `{name}` not in export"}))
 
-    group = s("item_group_id")
-    gk = group.where(group != "", pid)  # product group key: variants share it
 
-    # id
-    if "id" in has:
-        add(ids == "", "id", "error", "missing", "empty id")
-        add(ids.str.len() > MAX_ID, "id", "error", "too-long",
-            ids.str.len().astype(str) + f" > {MAX_ID} chars")
-        dup = ids.groupby(ids).transform("size")
-        add((ids != "") & (dup > 1), "id", "error", "duplicate",
-            "id used " + dup.astype(str) + " times")
+def check_id(f: Findings) -> None:
+    if "id" not in f.has:
+        return
+    ids = f.s("id")
+    f.add(ids == "", "id", "error", "missing", "empty id")
+    f.add(ids.str.len() > MAX_ID, "id", "error", "too-long",
+          ids.str.len().astype(str) + f" > {MAX_ID} chars")
+    dup = ids.groupby(ids).transform("size")
+    f.add((ids != "") & (dup > 1), "id", "error", "duplicate",
+          "id used " + dup.astype(str) + " times")
 
-    # title
-    t = s("title")
+
+def check_title(f: Findings) -> None:
+    if "title" not in f.has:
+        return
+    t = f.s("title")
     tl = t.str.lower()
-    if "title" in has:
-        ne = t != ""
-        ln = t.str.len()
-        add(~ne, "title", "error", "missing", "empty title")
-        add(ln > MAX_TITLE, "title", "error", "too-long", ln.astype(str) + f" > {MAX_TITLE} chars")
-        add(ne & (ln < MIN_TITLE_RECOMMENDED), "title", "warning", "too-short",
-            ln.astype(str) + f" < {MIN_TITLE_RECOMMENDED} chars")
-        # Google lists excessive capitalization as a warning, with no threshold.
-        add(ne & caps_title(t), "title", "warning", "excessive-caps", "mostly capital letters")
-        promo = find_promo(t)
-        add(promo.notna(), "title", "error", "promotional-text", promo)
-        dup = tl.groupby(tl).transform("size")
-        add(ne & (dup > 1), "title", "warning", "duplicate",
-            "title shared by " + dup.astype(str) + " products")
-        b = s("brand")
-        bl = b.str.lower()
-        pos = pd.Series([x.find(y) for x, y in zip(tl, bl)], index=idx)
-        both = ne & (b != "")
-        add(both & (pos < 0), "title", "opportunity", "brand-not-in-title", b)
-        add(both & (pos > TITLE_VISIBLE), "title", "opportunity", "brand-late",
-            "brand beyond the visible part")
-        if "item_group_id" in has:
-            for a in ("color", "size"):
-                v = s(a)
-                found = pd.Series([y in x for x, y in zip(tl, v.str.lower())], index=idx)
-                add((group != "") & (v != "") & ~found, "title", "opportunity",
-                    "variant-not-in-title", a + ": " + v)
+    ne = t != ""
+    ln = t.str.len()
+    f.add(~ne, "title", "error", "missing", "empty title")
+    f.add(ln > MAX_TITLE, "title", "error", "too-long", ln.astype(str) + f" > {MAX_TITLE} chars")
+    f.add(ne & (ln < MIN_TITLE_RECOMMENDED), "title", "warning", "too-short",
+          ln.astype(str) + f" < {MIN_TITLE_RECOMMENDED} chars")
+    # Google lists excessive capitalization as a warning, with no threshold.
+    f.add(ne & caps_title(t), "title", "warning", "excessive-caps", "mostly capital letters")
+    promo = find_promo(t)
+    f.add(promo.notna(), "title", "error", "promotional-text", promo)
+    dup = tl.groupby(tl).transform("size")
+    f.add(ne & (dup > 1), "title", "warning", "duplicate",
+          "title shared by " + dup.astype(str) + " products")
+    b = f.s("brand")
+    bl = b.str.lower()
+    pos = pd.Series([x.find(y) for x, y in zip(tl, bl)], index=f.idx)
+    both = ne & (b != "")
+    f.add(both & (pos < 0), "title", "opportunity", "brand-not-in-title", b)
+    f.add(both & (pos > TITLE_VISIBLE), "title", "opportunity", "brand-late",
+          "brand beyond the visible part")
+    if "item_group_id" in f.has:
+        group = f.s("item_group_id")
+        for a in ("color", "size"):
+            v = f.s(a)
+            found = pd.Series([y in x for x, y in zip(tl, v.str.lower())], index=f.idx)
+            f.add((group != "") & (v != "") & ~found, "title", "opportunity",
+                  "variant-not-in-title", a + ": " + v)
 
-    # description
-    if "description" in has:
-        d = s("description")
-        ne = d != ""
-        ln = d.str.len()
-        add(~ne, "description", "error", "missing", "empty description")
-        add(ln > MAX_DESCRIPTION, "description", "error", "too-long",
-            ln.astype(str) + f" > {MAX_DESCRIPTION} chars")
-        add(ne & (ln < MIN_DESCRIPTION_RECOMMENDED), "description", "warning", "too-short",
-            ln.astype(str) + f" < {MIN_DESCRIPTION_RECOMMENDED} chars")
-        add(ne & ~d.str[-1:].isin(END_PUNCTUATION), "description", "opportunity", "no-end-punctuation",
-            "does not end with a punctuation mark (Google guidance)")
-        add(has_html(d), "description", "warning", "html", "contains HTML tags")
-        promo = find_promo(d)
-        add(promo.notna(), "description", "warning", "promotional-text", promo)
-        add(ne & (t != "") & (d.str.lower() == tl), "description", "warning", "same-as-title",
-            "description equals title")
 
-    # links and images
+def check_description(f: Findings) -> None:
+    if "description" not in f.has:
+        return
+    d = f.s("description")
+    ne = d != ""
+    ln = d.str.len()
+    f.add(~ne, "description", "error", "missing", "empty description")
+    f.add(ln > MAX_DESCRIPTION, "description", "error", "too-long",
+          ln.astype(str) + f" > {MAX_DESCRIPTION} chars")
+    f.add(ne & (ln < MIN_DESCRIPTION_RECOMMENDED), "description", "warning", "too-short",
+          ln.astype(str) + f" < {MIN_DESCRIPTION_RECOMMENDED} chars")
+    f.add(ne & ~d.str[-1:].isin(END_PUNCTUATION), "description", "opportunity", "no-end-punctuation",
+          "does not end with a punctuation mark (Google guidance)")
+    f.add(has_html(d), "description", "warning", "html", "contains HTML tags")
+    promo = find_promo(d)
+    f.add(promo.notna(), "description", "warning", "promotional-text", promo)
+    t = f.s("title")
+    f.add(ne & (t != "") & (d.str.lower() == t.str.lower()), "description", "warning", "same-as-title",
+          "description equals title")
+
+
+def check_links(f: Findings) -> None:
+    """Product links and images."""
     for name in ("link", "image_link"):
-        if name in has:
-            v = s(name)
+        if name in f.has:
+            v = f.s(name)
             http, https = v.str.startswith("http://"), v.str.startswith("https://")
-            add(v == "", name, "error", "missing", f"empty {name}")
-            add((v != "") & ~http & ~https, name, "error", "invalid-url", v.str[:60])
-            add(http, name, "warning", "not-https", "use https")
-    if "image_link" in has:
-        img = s("image_link")
+            f.add(v == "", name, "error", "missing", f"empty {name}")
+            f.add((v != "") & ~http & ~https, name, "error", "invalid-url", v.str[:60])
+            f.add(http, name, "warning", "not-https", "use https")
+    if "image_link" in f.has:
+        img = f.s("image_link")
         present = img != ""
-        add(present & img.str.contains(PLACEHOLDER_NAME), "image_link", "error",
-            "placeholder-name", "placeholder-like file name")
-        n_groups = shared_count(img, gk, present)
-        add(n_groups > SHARED_IMAGE_GROUPS, "image_link", "warning", "shared-image",
-            "same image on " + n_groups.astype(int).astype(str) + " product groups")
-    if "additional_image_link" in has:
-        k = s("additional_image_link").str.count(r"https?://")
-        add(k < 3, "additional_image_link", "opportunity", "few-images",
-            k.astype(str) + " additional images (Google recommends 3+)")
+        f.add(present & img.str.contains(PLACEHOLDER_NAME), "image_link", "error",
+              "placeholder-name", "placeholder-like file name")
+        n_groups = shared_count(img, f.gk, present)
+        f.add(n_groups > SHARED_IMAGE_GROUPS, "image_link", "warning", "shared-image",
+              "same image on " + n_groups.astype(int).astype(str) + " product groups")
+    if "additional_image_link" in f.has:
+        k = f.s("additional_image_link").str.count(r"https?://")
+        f.add(k < 3, "additional_image_link", "opportunity", "few-images",
+              k.astype(str) + " additional images (Google recommends 3+)")
 
-    # price and availability
-    p, sp = nums["price"], nums["sale_price"]
-    if "price" in has:
-        raw = s("price")
-        add(raw == "", "price", "error", "missing", "empty price")
-        add((raw != "") & p.isna(), "price", "error", "invalid", "cannot parse '" + raw.str[:30] + "'")
-        add(p <= 0, "price", "error", "zero", "price must be > 0")
-        add(p.notna() & ~raw.str.contains(r"[A-Z]{3}"), "price", "warning", "no-currency",
-            "add ISO 4217 code, e.g. '19.99 EUR'")
-        add(raw.str.contains(","), "price", "warning", "decimal-comma", "use a period as decimal separator")
-    sraw = s("sale_price")
-    add((sraw != "") & sp.isna(), "sale_price", "error", "invalid", "cannot parse '" + sraw.str[:30] + "'")
-    add(sp.notna() & p.notna() & (sp >= p), "sale_price", "error", "not-below-price",
-        "sale_price not below price")
-    pc = s("price").str.extract(r"([A-Z]{3})", expand=False)
+
+def check_offer(f: Findings) -> None:
+    """Price, availability and the other enum attributes."""
+    p, sp = f.nums["price"], f.nums["sale_price"]
+    if "price" in f.has:
+        raw = f.s("price")
+        f.add(raw == "", "price", "error", "missing", "empty price")
+        f.add((raw != "") & p.isna(), "price", "error", "invalid", "cannot parse '" + raw.str[:30] + "'")
+        f.add(p <= 0, "price", "error", "zero", "price must be > 0")
+        f.add(p.notna() & ~raw.str.contains(r"[A-Z]{3}"), "price", "warning", "no-currency",
+              "add ISO 4217 code, e.g. '19.99 EUR'")
+        f.add(raw.str.contains(","), "price", "warning", "decimal-comma", "use a period as decimal separator")
+    sraw = f.s("sale_price")
+    f.add((sraw != "") & sp.isna(), "sale_price", "error", "invalid", "cannot parse '" + sraw.str[:30] + "'")
+    f.add(sp.notna() & p.notna() & (sp >= p), "sale_price", "error", "not-below-price",
+          "sale_price not below price")
+    pc = f.s("price").str.extract(r"([A-Z]{3})", expand=False)
     sc = sraw.str.extract(r"([A-Z]{3})", expand=False)
-    add((sraw != "") & pc.notna() & sc.notna() & (pc != sc), "sale_price", "error",
-        "currency-mismatch", "currency differs from price")
+    f.add((sraw != "") & pc.notna() & sc.notna() & (pc != sc), "sale_price", "error",
+          "currency-mismatch", "currency differs from price")
 
-    av = enum_check("availability", required=True)
+    av = f.enum_check("availability", required=True)
     if av is not None:
-        add((av == "preorder") & (s("availability_date") == ""), "availability_date", "error",
-            "missing", "required for preorder")
-    enum_check("condition", required=False)
-    enum_check("gender", required=False)
-    enum_check("age_group", required=False)
+        f.add((av == "preorder") & (f.s("availability_date") == ""), "availability_date", "error",
+              "missing", "required for preorder")
+    f.enum_check("condition", required=False)
+    f.enum_check("gender", required=False)
+    f.enum_check("age_group", required=False)
 
-    # identifiers
-    gt = s("gtin")
+
+def check_identifiers(f: Findings) -> None:
+    """GTIN, brand, colour and MPN."""
+    gt = f.s("gtin")
     has_gt = gt != ""
-    ok = pd.Series(True, index=idx)
-    why = pd.Series("", index=idx)
+    ok = pd.Series(True, index=f.idx)
+    why = pd.Series("", index=f.idx)
     if has_gt.any():
         res = [gtin_valid(v) for v in gt[has_gt]]
         ok[has_gt] = [r[0] for r in res]
         why[has_gt] = [r[1] for r in res]
-    add(has_gt & ~ok, "gtin", "error", "invalid", why)
-    n_shared = shared_count(gt, gk, has_gt & ok)
-    add(n_shared > 1, "gtin", "warning", "shared",
-        "GTIN on " + n_shared.astype(int).astype(str) + " products/groups")
-    add(s("brand") == "", "brand", "warning", "missing", "brand missing (limited performance)")
-    add(s("brand").str.lower().isin(BRAND_PLACEHOLDERS), "brand", "warning", "placeholder-value",
-        s("brand"))
-    if "color" in has:
-        c = s("color")
-        add((c != "") & (c.str.lower().isin(COLOR_UNUSABLE) | c.str.contains(GLUED_COLORS)),
-            "color", "warning", "unusable-value", c)
-    no_ident = s("identifier_exists").str.lower().isin({"no", "false"})
-    add(~has_gt & (s("mpn") == "") & ~no_ident, "gtin", "warning", "no-identifier",
-        "no gtin/mpn; set identifier_exists=no only if the product truly has none")
+    f.add(has_gt & ~ok, "gtin", "error", "invalid", why)
+    n_shared = shared_count(gt, f.gk, has_gt & ok)
+    f.add(n_shared > 1, "gtin", "warning", "shared",
+          "GTIN on " + n_shared.astype(int).astype(str) + " products/groups")
+    brand = f.s("brand")
+    f.add(brand == "", "brand", "warning", "missing", "brand missing (limited performance)")
+    f.add(brand.str.lower().isin(BRAND_PLACEHOLDERS), "brand", "warning", "placeholder-value", brand)
+    if "color" in f.has:
+        c = f.s("color")
+        f.add((c != "") & (c.str.lower().isin(COLOR_UNUSABLE) | c.str.contains(GLUED_COLORS)),
+              "color", "warning", "unusable-value", c)
+    no_ident = f.s("identifier_exists").str.lower().isin({"no", "false"})
+    f.add(~has_gt & (f.s("mpn") == "") & ~no_ident, "gtin", "warning", "no-identifier",
+          "no gtin/mpn; set identifier_exists=no only if the product truly has none")
 
-    # categorisation
-    pt = s("product_type")
-    add(pt == "", "product_type", "warning", "missing",
-        "own taxonomy missing (needed for campaign structure)")
-    add((pt != "") & ~pt.str.contains(">"), "product_type", "opportunity", "shallow",
-        "single level; use 'Broad > Specific'")
-    gpc = s("google_product_category")
+
+def check_categories(f: Findings) -> None:
+    """Own and Google categories, and what apparel needs."""
+    pt = f.s("product_type")
+    f.add(pt == "", "product_type", "warning", "missing",
+          "own taxonomy missing (needed for campaign structure)")
+    f.add((pt != "") & ~pt.str.contains(">"), "product_type", "opportunity", "shallow",
+          "single level; use 'Broad > Specific'")
+    gpc = f.s("google_product_category")
+    cats = f.cats
     if cats is not None:
         given = gpc != ""
-        add(given & cats.path.isna(), "google_product_category", "warning", "invalid-value",
-            f"not in taxonomy {taxonomy_version}: " + gpc.str[:60])
-        add(given & (cats.depth < 3), "google_product_category", "opportunity", "shallow",
-            "depth " + cats.depth.astype("Int64").astype(str) + ": " + cats.path.fillna(""))
+        f.add(given & cats.path.isna(), "google_product_category", "warning", "invalid-value",
+              f"not in taxonomy {f.taxonomy_version}: " + gpc.str[:60])
+        f.add(given & (cats.depth < 3), "google_product_category", "opportunity", "shallow",
+              "depth " + cats.depth.astype("Int64").astype(str) + ": " + cats.path.fillna(""))
         numeric_id = given & gpc.str.isdigit() & cats.path.notna()
         localized = given & ~gpc.str.isdigit() & cats.path.notna()
-        notes.append(f"google_product_category: {int(numeric_id.sum())} numeric IDs read as English "
-                     f"paths, {int(localized.sum())} paths read as IDs, "
-                     f"{int((given & cats.path.isna()).sum())} not found in the taxonomy "
-                     f"(version {taxonomy_version}, en-US, de-DE and fr-FR; a newer category would show "
-                     f"up here as not found)")
+        f.notes.append(f"google_product_category: {int(numeric_id.sum())} numeric IDs read as English "
+                       f"paths, {int(localized.sum())} paths read as IDs, "
+                       f"{int((given & cats.path.isna()).sum())} not found in the taxonomy "
+                       f"(version {f.taxonomy_version}, en-US, de-DE and fr-FR; a newer category would show "
+                       f"up here as not found)")
         apparel_cat = cats.path.fillna("").str.startswith("Apparel & Accessories")
     else:  # taxonomy files missing: text depth and the top-level ids only
-        add((gpc != "") & ~gpc.str.isdigit() & (gpc.str.count(">") < 2),
-            "google_product_category", "opportunity", "shallow", "use 3+ levels or the numeric ID")
+        f.add((gpc != "") & ~gpc.str.isdigit() & (gpc.str.count(">") < 2),
+              "google_product_category", "opportunity", "shallow", "use 3+ levels or the numeric ID")
         apparel_cat = gpc.isin(APPAREL_IDS)
 
     # apparel requirements: taxonomy ancestor "Apparel & Accessories" or category text hints
     apparel = cached_map(gpc + " " + pt, lambda u: u.str.contains(APPAREL_TEXT)) | apparel_cat
     for a in ("color", "size", "gender", "age_group"):
-        add(apparel & (s(a) == ""), a, "error", "apparel-missing", f"{a} required for apparel")
+        f.add(apparel & (f.s(a) == ""), a, "error", "apparel-missing", f"{a} required for apparel")
 
-    # category-specific key details in the description (needs the taxonomy path)
-    if cats is not None and "description" in has:
-        desc = s("description")
-        for suffix, detail, pattern in KEY_DETAILS:
-            in_cat = cats.path.fillna("").str.endswith(suffix)
-            if not in_cat.any():
-                continue
-            first = pd.Series([m.start() if (m := pattern.search(x)) else -1 for x in desc[in_cat]],
-                              index=desc[in_cat].index)
-            where = pd.Series(f"{detail} first stated at character " + first.astype(str), index=first.index)
-            where[first < 0] = f"no {detail} amount in the description"
-            add(in_cat, "description", "opportunity", "key-detail", where.reindex(idx))
 
-    if not parts:
-        return pd.DataFrame(columns=["id", "attribute", "severity", "code", "detail"]), notes
-    return pd.concat(parts, ignore_index=True), notes
+def check_key_details(f: Findings) -> None:
+    """Category-specific key details in the description (needs the taxonomy path)."""
+    if f.cats is None or "description" not in f.has:
+        return
+    desc = f.s("description")
+    for suffix, detail, pattern in KEY_DETAILS:
+        in_cat = f.cats.path.fillna("").str.endswith(suffix)
+        if not in_cat.any():
+            continue
+        first = pd.Series([m.start() if (m := pattern.search(x)) else -1 for x in desc[in_cat]],
+                          index=desc[in_cat].index)
+        where = pd.Series(f"{detail} first stated at character " + first.astype(str), index=first.index)
+        where[first < 0] = f"no {detail} amount in the description"
+        f.add(in_cat, "description", "opportunity", "key-detail", where.reindex(f.idx))
+
+
+# In the order their findings and notes appear.
+CHECKS = (check_columns, check_id, check_title, check_description, check_links, check_offer,
+          check_identifiers, check_categories, check_key_details)
+
+
+def audit(df: pd.DataFrame, nums: dict[str, pd.Series], tables: dict[str, dict[str, str]],
+          cats: pd.DataFrame | None, taxonomy_version: str = "unknown") -> tuple[pd.DataFrame, list[str]]:
+    f = Findings(df, nums, tables, cats, taxonomy_version)
+    for check in CHECKS:
+        check(f)
+    if not f.parts:
+        return pd.DataFrame(columns=["id", "attribute", "severity", "code", "detail"]), f.notes
+    return pd.concat(f.parts, ignore_index=True), f.notes
 
 
 # === Report ==================================================================

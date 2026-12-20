@@ -21,4 +21,8 @@ jobs:
         with:
           node-version: 26
       - run: npm install -g @fission-ai/openspec@^2
+      - name: Install chezmoi
+        run: |
+          sh -c "$(curl -fsLS get.chezmoi.io)" -- -b "$RUNNER_TEMP/bin" -t v2.75.0
+          echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - run: bundle exec rake

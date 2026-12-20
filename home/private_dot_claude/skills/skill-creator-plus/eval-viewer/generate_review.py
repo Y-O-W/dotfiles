@@ -149,65 +149,28 @@ def build_run(root: Path, run_dir: Path) -> dict | None:
 def embed_file(path: Path) -> dict:
     """Read a file and return an embedded representation."""
     ext = path.suffix.lower()
-    mime = get_mime_type(path)
 
     if ext in TEXT_EXTENSIONS:
         try:
             content = path.read_text(errors="replace")
         except OSError:
             content = "(Error reading file)"
-        return {
-            "name": path.name,
-            "type": "text",
-            "content": content,
-        }
-    elif ext in IMAGE_EXTENSIONS:
-        try:
-            raw = path.read_bytes()
-            b64 = base64.b64encode(raw).decode("ascii")
-        except OSError:
-            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
-        return {
-            "name": path.name,
-            "type": "image",
-            "mime": mime,
-            "data_uri": f"data:{mime};base64,{b64}",
-        }
-    elif ext == ".pdf":
-        try:
-            raw = path.read_bytes()
-            b64 = base64.b64encode(raw).decode("ascii")
-        except OSError:
-            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
-        return {
-            "name": path.name,
-            "type": "pdf",
-            "data_uri": f"data:{mime};base64,{b64}",
-        }
-    elif ext == ".xlsx":
-        try:
-            raw = path.read_bytes()
-            b64 = base64.b64encode(raw).decode("ascii")
-        except OSError:
-            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
-        return {
-            "name": path.name,
-            "type": "xlsx",
-            "data_b64": b64,
-        }
-    else:
-        # Binary / unknown — base64 download link
-        try:
-            raw = path.read_bytes()
-            b64 = base64.b64encode(raw).decode("ascii")
-        except OSError:
-            return {"name": path.name, "type": "error", "content": "(Error reading file)"}
-        return {
-            "name": path.name,
-            "type": "binary",
-            "mime": mime,
-            "data_uri": f"data:{mime};base64,{b64}",
-        }
+        return {"name": path.name, "type": "text", "content": content}
+
+    # Everything else is embedded as base64.
+    try:
+        b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    except OSError:
+        return {"name": path.name, "type": "error", "content": "(Error reading file)"}
+    if ext == ".xlsx":
+        return {"name": path.name, "type": "xlsx", "data_b64": b64}
+
+    mime = get_mime_type(path)
+    data_uri = f"data:{mime};base64,{b64}"
+    if ext == ".pdf":
+        return {"name": path.name, "type": "pdf", "data_uri": data_uri}
+    kind = "image" if ext in IMAGE_EXTENSIONS else "binary"
+    return {"name": path.name, "type": kind, "mime": mime, "data_uri": data_uri}
 
 
 def load_previous_iteration(workspace: Path) -> dict[str, dict]:
