@@ -10,7 +10,7 @@
 ## 2. Settings template
 
 - [x] 2.1 Add `test/claude_settings_test.rb`: `chezmoi cat` on a temporary source whose base holds template text; also assert a live `autoMode` block is kept. Verify the first case fails
-- [ ] 2.2 Add a step that installs chezmoi v2.75.0 to `.github/workflows/ci.yml` and verify the test runs in CI
+- [x] 2.2 Add a step that installs chezmoi v2.75.0 to `.github/workflows/ci.yml` and verify the test runs in CI
 - [x] 2.3 Use `include` in `modify_settings.json`; verify the test passes and `chezmoi cat ~/.claude/settings.json` matches its output from before
 
 ## 3. Shell setup
