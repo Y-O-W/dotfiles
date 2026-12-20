@@ -2,6 +2,8 @@
 
 require "test_helper"
 require "conventions"
+require "fileutils"
+require "tmpdir"
 
 # Spec: openspec "code-conventions".
 class ConventionsTest < Minitest::Test
@@ -60,7 +62,34 @@ class ConventionsTest < Minitest::Test
     assert_empty Conventions.untested_libs(ROOT), "add test/<same path>_test.rb"
   end
 
+  # Spec: openspec "shell-script-testing", which files are linted.
+  def test_lists_sh_and_bash_scripts_and_libraries
+    in_repository(
+      "bin/tool" => "#!/usr/bin/env bash\n",
+      "hooks/pre-push" => "#!/bin/sh\n",
+      "lib/helpers.sh" => "die() {\n",
+      "home/prompt.zsh" => "#!/usr/bin/env zsh\n",
+      "bin/report" => "#!/usr/bin/env ruby\n",
+      "home/run_once_x.sh.tmpl" => "#!/bin/bash\n",
+      "README.md" => "# Read me\n"
+    ) do |root|
+      assert_equal %w[bin/tool hooks/pre-push lib/helpers.sh], Conventions.shell_scripts(root).sort
+    end
+  end
+
   private
+
+  def in_repository(files)
+    Dir.mktmpdir do |root|
+      assert system("git", "-C", root, "init", "--quiet")
+      files.each do |path, content|
+        FileUtils.mkdir_p(File.dirname(File.join(root, path)))
+        File.write(File.join(root, path), content)
+      end
+      yield root
+    end
+  end
+
 
   def assert_allowed(path, first_line)
     assert Conventions.allowed?(path, first_line), path

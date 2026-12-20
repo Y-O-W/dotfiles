@@ -14,6 +14,8 @@ module Sandbox
     @home = File.join(@dir, "home")
     @stubs = File.join(@dir, "stubs")
     FileUtils.mkdir_p([@home, @stubs])
+    # `#!/usr/bin/env bash` takes the first bash on PATH: pin the system's, 3.2 on macOS.
+    File.symlink("/bin/bash", File.join(@stubs, "bash"))
   end
 
   def teardown

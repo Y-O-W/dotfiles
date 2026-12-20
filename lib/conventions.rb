@@ -7,6 +7,8 @@ module Conventions
   EXCEPTIONS_LIST = "test/exceptions.txt"
 
   INTERPRETERS = %w[ruby sh bash zsh].freeze
+  LINTED_INTERPRETERS = %w[sh bash].freeze      # shellcheck can't check zsh
+  LIBRARY_EXTENSIONS = %w[.sh .bash].freeze     # sourced, so without a shebang
 
   # Files without an extension (dot_zshrc, Brewfile, bin/ commands) are judged by shebang alone.
   EXTENSIONS = [
@@ -49,6 +51,20 @@ module Conventions
     File.readlines(File.join(root, list), chomp: true).filter_map do |line|
       path = line.sub(/#.*/, "").strip
       path unless path.empty?
+    end
+  end
+
+  # The sh and bash files to lint. A shebang decides over the name; chezmoi templates are
+  # left out because shellcheck can't read them before they are rendered.
+  def shell_scripts(root)
+    repository_files(root).select do |path|
+      full_path = File.join(root, path)
+      next false if path.end_with?(".tmpl") || !File.file?(full_path)
+
+      first_line = File.open(full_path, "rb") { |file| file.gets.to_s }
+      next LINTED_INTERPRETERS.include?(interpreter(first_line)) if first_line.start_with?("#!")
+
+      LIBRARY_EXTENSIONS.include?(File.extname(path))
     end
   end
 
