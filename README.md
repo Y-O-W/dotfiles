@@ -65,7 +65,7 @@ git sweep                            # 5. delete merged local branches
 | `dot_gitconfig.tmpl`, `dot_gitconfig-muhlert.tmpl`, `dot_gitignore_global` | git config; work email under `~/Developer/work/muhlertdigitalgmbh/` via `includeIf`; global ignore |
 | `dot_git-hooks/` | four global [git hooks](#git-hooks) |
 | `dot_shellcheckrc` | `~/.shellcheckrc` for the [shell script](#shell-scripts) checks |
-| `dot_config/ghostty/config.ghostty` | Ghostty terminal (in test beside Terminal.app); machine-only overrides go in an untracked `~/.config/ghostty/local.ghostty` |
+| `dot_config/ghostty/config.ghostty` | Ghostty, the default terminal since 2026-12-20 (Terminal.app is the fallback); machine-only overrides go in an untracked `~/.config/ghostty/local.ghostty` |
 | `dot_irbrc`, `dot_pryrc`, `dot_rspec` | IRB, Pry, RSpec |
 | `dot_vimrc.tmpl`, `dot_vim/plugin/stdheader.vim` | Vim (42 Norm) and the 42 header plugin |
 | `dot_Brewfile`, `dot_ruby-version` | Homebrew snapshot, pinned rbenv Ruby |

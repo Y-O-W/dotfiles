@@ -33,7 +33,7 @@
         "editor.defaultFormatter": "Shopify.ruby-lsp",
         "editor.formatOnSave": true
     },
-    "terminal.external.osxExec": "Warp.app",
+    "terminal.external.osxExec": "Ghostty.app",
     "pgsql.serverGroups": [
       {
         "name": "Servers",
@@ -50,8 +50,8 @@
         "applicationName": "vscode-pgsql",
         "clientEncoding": "utf8",
         "sslmode": "prefer",
-        "sshSavePassword": true,
-        "savePassword": true,
+        "sshSavePassword": false,
+        "savePassword": false,
         "sslRootCertMode": "none",
         "server": "localhost",
         "database": "rails_watch_list_development",
@@ -65,5 +65,5 @@
     ],
     "extensions.ignoreRecommendations": true,
     "python.analysis.typeCheckingMode": "standard",
-    "git-blame.config.showBlameInline": true
+    "claudeCode.newLook": true
 }
