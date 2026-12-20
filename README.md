@@ -7,6 +7,7 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
 [New machine](#set-up-a-new-machine) · [Daily workflow](#daily-workflow) ·
 [What's managed](#whats-managed) · [Shell](#shell) · [Git hooks](#git-hooks) ·
 [Claude Code](#claude-code) · [Dev environment](#dev-environment) · [Editor](#editor) ·
+[Code in this repo](#code-in-this-repo) ·
 [Shell scripts](#shell-scripts) · [Reference](#reference) · [History](#history-and-gotchas)
 
 ## Set up a new machine
@@ -78,7 +79,8 @@ git sweep                            # 5. delete merged local branches
 | `.chezmoiexternal.toml` | the `brand-tokens` skill at a pinned tag |
 | `.chezmoitemplates/claude-settings.json` | tracked base of `~/.claude/settings.json` |
 
-Not managed: `bin/`, `vendor/`, `README.md`, `LICENSE`. Untracked on purpose: Claude Code's caches
+Not managed: everything outside `home/`, such as `bin/`, `lib/`, `test/`, `openspec/`, `vendor/` and
+`README.md`. Untracked on purpose: Claude Code's caches
 (`~/.claude/{skills,plugins}/synced/`), its trash (`~/.claude/skills/.trash/`) and runtime state.
 `home/.chezmoiignore` skips `.DS_Store` and `__pycache__`.
 
@@ -193,6 +195,36 @@ reading code, reviewing the agent's diffs and running a single test by hand.
 - **Claude Code's view of Ruby** comes from the `ruby-lsp` plugin, not from VS Code: it starts
   the `ruby-lsp` gem of the folder's Ruby ([Dev environment](#dev-environment)).
 
+## Code in this repo
+
+New code is **Ruby** (shell for what runs on the machine itself), specified with [OpenSpec](https://github.com/Fission-AI/OpenSpec) and developed
+test-first with **Minitest**. `AGENTS.md` gives agents the same rules.
+
+```sh
+bundle install                       # once per clone and after a Ruby bump
+bundle exec rake                     # validate the specs, then run the tests
+bundle exec rake test                # tests only
+```
+
+1. **Spec:** propose a change with `/openspec-propose`; it lands in `openspec/changes/`.
+2. **Test:** write the failing test in `test/<path>_test.rb`.
+3. **Code:** implement in `lib/<path>.rb` until it passes. Commands in `bin/` stay thin.
+4. **Archive** the change with `/openspec-archive-change`, which updates `openspec/specs/`.
+
+`test/conventions_test.rb` fails on a `lib/` file without a test, and on a file that isn't Ruby,
+shell (`sh`, `bash`, `zsh`) or one of the environment's file types, judged by extension and
+shebang. The list is in `lib/conventions.rb`. CI (`.github/workflows/ci.yml`) runs `rake` on every PR. It can't check that the test or the
+spec came first.
+
+**Another language** only if Ruby can't do the job: add the file and the reason to
+`test/exceptions.txt`. The Python that predates the rule is in `test/grandfathered.txt`; remove a
+line once that script is rewritten.
+
+- `.ruby-version` is a symlink to `home/dot_ruby-version`, so the repo and the machine share one pin.
+- OpenSpec is installed globally with npm (`npm "@fission-ai/openspec"` in the Brewfile). Its skills
+  for this repo are in `.agents/skills/`, linked from `.claude/skills/`. After an upgrade, run
+  `openspec update`.
+
 ## Shell scripts
 
 Conventions for every shell script on this machine (`bin/`, hooks, one-off tools). `shellcheck`
@@ -200,7 +232,7 @@ enforces what a linter can decide; the rest is here because no tool checks it.
 
 | Topic | Rule |
 |---|---|
-| Language | Bash for anything with logic; POSIX `#!/bin/sh` only for tiny hooks that must run anywhere (`dot_git-hooks/`). Past about 100 lines, or to parse JSON or use real data structures, write Python (like `private_dot_claude/hooks/`). |
+| Language | Bash for anything with logic; POSIX `#!/bin/sh` only for tiny hooks that must run anywhere (`dot_git-hooks/`). Past about 100 lines, or to parse JSON or use real data structures, write [Ruby](#code-in-this-repo). |
 | Shebang | `#!/usr/bin/env bash` (or `#!/bin/sh`), never `#!/bin/bash`, so a Homebrew bash is used when there is one. |
 | Bash version | Bash 3.2, the stock `/bin/bash` that `env bash` falls back to. No `mapfile`/`readarray`, associative arrays, `${var,,}`, `&>>` or `\|&`. Check with `/bin/bash -n script`. |
 | Name | A command (`bin/`) has **no extension**, in kebab-case: `newrepo`, `sync-dotfiles`. A file that is only `source`d is a library: `.sh`, not executable, no `set` flags. |
