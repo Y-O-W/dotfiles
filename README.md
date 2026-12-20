@@ -235,8 +235,8 @@ names chezmoi needs. Don't restyle a `.chezmoiscripts` file: a content change ma
 | `bin/newrepo <name> --public\|--private` | create a GitHub repo set up for an AI coding agent |
 
 **`bin/newrepo`** creates `./<name>` with a README, a baseline `.gitignore`, a LICENSE (public
-only), `AGENTS.md` from `~/Obsidian/Template/template_agents_md.md` and a one-line `CLAUDE.md`, and
-makes the first commit. It then creates the GitHub repo with auto-delete of merged PR branches and
+only), `AGENTS.md` from `~/Obsidian/Template/template_agents_md.md`, a one-line `CLAUDE.md` and
+OpenSpec (`openspec init --scope project --tools claude`), and makes the first commit. It then creates the GitHub repo with auto-delete of merged PR branches and
 protects `main`: a ruleset if public, [protect-main](#git-hooks) if private. See `--help` for
 options.
 
