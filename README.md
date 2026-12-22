@@ -22,8 +22,8 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
    ```sh
    ssh-add --apple-use-keychain ~/.ssh/id_ed25519
    ```
-4. Clone and apply. You're asked once for your 42 login and your 42, personal and Muhlert Digital
-   emails, kept in `~/.config/chezmoi/chezmoi.toml` and never committed. The apply also runs the
+4. Clone and apply. You're asked once for your 42 login, your 42 and personal emails, and optionally
+   a work organization and its email, kept in `~/.config/chezmoi/chezmoi.toml` and never committed. The apply also runs the
    [setup scripts](#whats-managed).
    ```sh
    git clone https://github.com/Y-O-W/dotfiles.git ~/Developer/personal/dotfiles
@@ -63,7 +63,7 @@ git sweep                            # 5. delete merged local branches
 | Source (under `home/`) | Target, purpose |
 |---|---|
 | `dot_zshrc`, `dot_zprofile`, `dot_aliases` | shell config, login env, aliases ([Shell](#shell)) |
-| `dot_gitconfig.tmpl`, `dot_gitconfig-muhlert.tmpl`, `dot_gitignore_global` | git config; work email under `~/Developer/work/muhlertdigitalgmbh/` via `includeIf`; global ignore |
+| `dot_gitconfig.tmpl`, `dot_gitconfig-work.tmpl`, `dot_gitignore_global` | git config; if a work organization is set, its email under `~/Developer/work/<org>/` via `includeIf`; global ignore |
 | `dot_git-hooks/` | four global [git hooks](#git-hooks) |
 | `dot_shellcheckrc` | `~/.shellcheckrc` for the [shell script](#shell-scripts) checks |
 | `dot_config/ghostty/config.ghostty` | Ghostty, the default terminal since 2026-12-20 (Terminal.app is the fallback); machine-only overrides go in an untracked `~/.config/ghostty/local.ghostty` |
