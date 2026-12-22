@@ -100,5 +100,8 @@
 [credential "https://git.heroku.com"]
 	helper = !heroku git:credentials
 
-[includeIf "gitdir:~/Developer/work/muhlertdigitalgmbh/"]
-	path = ~/.gitconfig-muhlert
+{{- if .workOrg }}
+
+[includeIf "gitdir:~/Developer/work/{{ .workOrg }}/"]
+	path = ~/.gitconfig-work
+{{- end }}
