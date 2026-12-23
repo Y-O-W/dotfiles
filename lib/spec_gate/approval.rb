@@ -40,6 +40,14 @@ module SpecGate
       "spec-gate waiver\nreason: #{reason.split.join(" ")}\nsigned: #{time}\ndiff: #{fingerprint}\n"
     end
 
+    # A plan counts, and is signed, only when its proposal names the issue to update:
+    # a line "Issue: #<number>" or "Issue: <owner>/<repo>#<number>". proposal is the
+    # binary content of proposal.md. Whether the issue exists is not checked.
+    def self.names_issue?(proposal)
+      # ^ and $ on purpose: any one line may be the issue line, but nothing else may be on it.
+      proposal.match?(%r{^Issue: (?:[\w.-]+/[\w.-]+)?#\d+[ \t\r]*$})
+    end
+
     def initialize(repo, base:, head:)
       @repo = repo
       @base = base
@@ -92,7 +100,8 @@ module SpecGate
       return false if used_name?(name)
 
       files = tree.reject { |path, _| path == SIGNATURE }.transform_values { |_, id| blob(id) }
-      signed?(self.class.plan_message(name, files), blob(signature.last))
+      self.class.names_issue?(files["proposal.md"].to_s) &&
+        signed?(self.class.plan_message(name, files), blob(signature.last))
     end
 
     # A name is spent once the base has archived it. The signature covers the name, so a

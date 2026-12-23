@@ -1,10 +1,10 @@
 ---
 name: change-to-github-epic
 description: Turns a finished plan into a GitHub Epic with parent-linked sub-issues, blocked-by dependencies and a wave roadmap. Use at the planning-to-build handoff, even when the plan looks small, after /openspec-propose and before /openspec-apply-change (OpenSpec 1.x: /opsx:propose, /opsx:apply), after /speckit.tasks and before /speckit.implement, or after a Claude Code plan is approved and before any code is written. Also for "create an epic", "break this into GitHub issues", "roadmap this change", "turn this plan into issues". Claude Code only. Not for writing code.
-when_to_use: Fire at the moment planning ends and building would start. Triggers are OpenSpec propose finished (/openspec-propose, or the continue/ff workflows of the expanded profile, reaching apply-ready; OpenSpec 1.x: /opsx:propose, /opsx:ff, /opsx:continue), SpecKit tasks finished (/speckit.tasks or /speckit.analyze done, tasks.md exists), and a Claude Code plan session approved via plan mode. Also "who should work on this", "what order should we build this in", "file these as issues", "set up the board for this change".
+when_to_use: Fire at the moment planning ends and building would start. Triggers are OpenSpec propose finished (/openspec-propose, or the continue/ff workflows of the expanded profile, reaching apply-ready; OpenSpec 1.x: /opsx:propose, /opsx:ff, /opsx:continue), SpecKit tasks finished (/speckit.tasks or /speckit.analyze done, tasks.md exists), and a Claude Code plan session approved via plan mode. Also "who should work on this", "what order should we build this in", "file these as issues", "set up the board for this change". Also for a new change under an existing epic, and after an OpenSpec change is implemented, to update and comment its issue and epic before the pull request is offered for merge.
 compatibility: Claude Code only, needs git, gh and a local project checkout
 metadata:
-  version: 1.3.1
+  version: 1.4.0
 ---
 
 # Change → GitHub Epic
@@ -419,6 +419,45 @@ create calls, and report each as pass or fail with the numbers:
 Report the epic URL and each issue's URL/number back to the user; if
 anything failed to create or link, say so explicitly rather than
 omitting it from the summary, and never report a partial run as success.
+
+## A new change under an existing epic
+
+Most changes after the first already have an epic. Do not draft a second one.
+
+1. List its sub-issues:
+   `gh api repos/<owner>/<repo>/issues/<epic>/sub_issues --jq '.[] | "\(.number) \(.state) \(.title)"'`.
+   If no epic is named, look for open issues with "Epic" in the title, and ask
+   only if more than one could fit.
+2. If a sub-issue already describes the work, use it.
+3. If none does, draft one (title, why, acceptance criteria, tasks) and wait
+   for confirmation, as in step 6. Then create it with
+   `gh issue create --parent <epic>`, adding `--blocked-by` for what it needs,
+   and add its row to the epic's Roadmap.
+4. Name both in the change's `proposal.md`, under the title: `Epic: #<number>`
+   and `Issue: #<number>`, one `Issue:` line per sub-issue the change covers.
+   Do this before the plan is approved: a repository with `spec-gate` refuses a
+   plan that names no issue, and editing a signed plan needs a new signature.
+
+Write the same lines after creating a new epic for an OpenSpec change.
+
+## After implementation
+
+Verifying, syncing and archiving do not finish a change. Before its pull request
+is offered for merge:
+
+1. Make sure the pull request exists, as a draft, so the comments can name it.
+2. Read the issue, the epic and the change's delta specs.
+3. On the issue, tick only the criteria and tasks the build met. Where the specs
+   differ from a criterion, correct the criterion to match them.
+4. Correct the epic the same way: Done when, Roadmap, Risks and open questions.
+   Tick a Done when item only once the whole of it is met.
+5. Comment on both with the pull request and what differs from the plan.
+6. If every criterion left on the issue is met, add `Closes #<issue>` to the
+   pull request body. Otherwise leave it open and say in the comment what remains.
+
+Read an issue body again just before editing it (`gh issue view <n> --json body`),
+change only the lines concerned and write it back with `gh issue edit --body-file`.
+Ticking, correcting and commenting need no confirmation; creating an issue does.
 
 ## Assignees
 

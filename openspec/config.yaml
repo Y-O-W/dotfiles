@@ -8,6 +8,19 @@ context: |
   home/ is the chezmoi source root: files there are deployed to $HOME.
 
 rules:
+  proposal:
+    - "Name the epic and the issue under the title with the lines `Epic: #<number>` and `Issue: #<number>`; create the issue under the epic first if there is none"
   tasks:
     - Put each failing Minitest test before the task that implements it
     - End with `bundle exec rake`
+    - "Add a Workflow follow-up bullet: tick, correct and comment the issue and epic with the pull request"
+
+operations:
+  apply:
+    guidance:
+      - "Before the pull request is offered for merge, tick what the change met on its issue, correct the issue and epic where the build differs, and comment on both with the pull request"
+      - "Add `Closes #<number>` to the pull request when every criterion left on the issue is met"
+  archive:
+    guidance:
+      - "Archiving does not finish a change: tick, correct and comment its issue and epic with the pull request before it is offered for merge"
+      - "Add `Closes #<number>` to the pull request when every criterion left on the issue is met"

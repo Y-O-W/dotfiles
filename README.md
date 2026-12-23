@@ -210,12 +210,15 @@ bundle exec rake                     # validate the specs, then run the tests
 bundle exec rake test                # tests only
 ```
 
-1. **Spec:** propose a change with `/openspec-propose`; it lands in `openspec/changes/`.
+1. **Spec:** propose a change with `/openspec-propose`; it lands in `openspec/changes/`. Its
+   `proposal.md` names the epic and issue with the lines `Epic: #<number>` and `Issue: #<number>`.
 2. **Approve:** the owner reads it and runs `bin/spec-gate approve <change>`.
 3. **Test:** write the failing test in `test/<path>_test.rb`.
 4. **Code:** implement in `lib/<path>.rb` until it passes. Commands in `bin/` stay thin.
 5. **Archive** the change with `/openspec-archive-change`, which updates `openspec/specs/`, in the
    same pull request. Until then `check` still lists the files.
+6. **Update the issue and epic:** before the pull request is offered for merge, tick what was met,
+   correct what the build changed and comment on both. Verifying and archiving do not finish it.
 
 `test/conventions_test.rb` fails on a `lib/` file without a test, and on a file that isn't Ruby,
 shell (`sh`, `bash`, `zsh`) or one of the environment's file types, judged by extension and
@@ -234,6 +237,10 @@ never signs.
 **An approval is used once.** An archived change and a waiver that are on `main` are finished:
 editing or deleting them, or adding to an archived change's folder, needs approval too. A change
 name is used once, and `approve` refuses one that is already archived.
+
+**A plan names its issue.** A change's `proposal.md` holds a line `Issue: #<number>` or
+`Issue: <owner>/<repo>#<number>`; without it `approve` refuses the change and `check` does not
+count it. Whether the issue exists is not checked. A waiver needs none.
 
 ```sh
 bin/spec-gate check [--base <ref>] [--head <ref>]   # what still needs approval (base: origin/main)
