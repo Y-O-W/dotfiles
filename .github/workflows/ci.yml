@@ -24,6 +24,11 @@ jobs:
         with:
           bundler-cache: true
       - uses: astral-sh/setup-uv@v10.4.2
+        with:
+          # The files that declare Python dependencies; test/ci_workflow_test.rb checks the list.
+          cache-dependency-glob: |
+            home/private_dot_claude/skills/*/scripts/*.py
+            test/*_audit_test.rb
       - uses: actions/setup-node@v7
         with:
           node-version: 26
