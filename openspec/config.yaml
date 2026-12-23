@@ -24,3 +24,9 @@ operations:
     guidance:
       - "Archiving does not finish a change: tick, correct and comment its issue and epic with the pull request before it is offered for merge"
       - "Add `Closes #<number>` to the pull request when every criterion left on the issue is met"
+      - "Check the open sub-issues of the epic against what was built and revise those the build affects, without asking; the comment on the epic lists every sub-issue touched, or says none was affected"
+      - "A later sub-issue already met in full: comment the test for each criterion and add its `Closes #<number>`. Met in part: remove the met criteria and comment. Affected: update its body and comment"
+      - "A sub-issue no longer needed: comment why, and close as not planned only after the merge"
+      - "An affected sub-issue with a proposed change: update that change's plan and ask the owner to sign it again"
+      - "Missing work: finish it in this change if its issue's criteria need it, otherwise file a new sub-issue of the epic in the backlog"
+      - "After revising, correct the epic's roadmap and the blocked-by links between its sub-issues"

@@ -33,6 +33,17 @@ class ChangeTrackingTest < Minitest::Test
     end
   end
 
+  def test_agents_md_requires_revising_the_open_sub_issues_after_a_build
+    assert_includes_all agents, "open sub-issues", "without asking"
+  end
+
+  def test_archiving_is_guided_to_revise_the_open_sub_issues
+    guidance = config.dig("operations", "archive", "guidance").to_a.join(" ")
+
+    assert_includes_all guidance, "open sub-issues", "without asking", "close as not planned only after the merge",
+                        "lists every sub-issue", "sign", "roadmap", "blocked-by", "new sub-issue"
+  end
+
   private
 
   def agents

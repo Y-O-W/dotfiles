@@ -1,66 +1,66 @@
 ---
 name: change-to-github-epic
-description: Turns a finished plan into a GitHub Epic with parent-linked sub-issues, blocked-by dependencies and a wave roadmap. Use at the planning-to-build handoff, even when the plan looks small, after /openspec-propose and before /openspec-apply-change (OpenSpec 1.x: /opsx:propose, /opsx:apply), after /speckit.tasks and before /speckit.implement, or after a Claude Code plan is approved and before any code is written. Also for "create an epic", "break this into GitHub issues", "roadmap this change", "turn this plan into issues". Claude Code only. Not for writing code.
-when_to_use: Fire at the moment planning ends and building would start. Triggers are OpenSpec propose finished (/openspec-propose, or the continue/ff workflows of the expanded profile, reaching apply-ready; OpenSpec 1.x: /opsx:propose, /opsx:ff, /opsx:continue), SpecKit tasks finished (/speckit.tasks or /speckit.analyze done, tasks.md exists), and a Claude Code plan session approved via plan mode. Also "who should work on this", "what order should we build this in", "file these as issues", "set up the board for this change". Also for a new change under an existing epic, and after an OpenSpec change is implemented, to update and comment its issue and epic before the pull request is offered for merge.
+description: Turns a user story or a finished plan into a GitHub Epic with parent-linked sub-issues, blocked-by dependencies and a wave roadmap. Use for OpenSpec work after exploring a user story and before any change is proposed, after /speckit.tasks and before /speckit.implement, or after a Claude Code plan is approved and before any code is written, even when the work looks small. Also for "create an epic", "break this into GitHub issues", "roadmap this", "turn this plan into issues". Claude Code only. Not for writing code.
+when_to_use: Fire when planning turns into work. Triggers are OpenSpec work after exploring a user story, before /openspec-propose (OpenSpec 1.x /opsx:propose), SpecKit tasks finished (/speckit.tasks or /speckit.analyze done, tasks.md exists), and a Claude Code plan session approved via plan mode. Also "who should work on this", "what order should we build this in", "file these as issues", "set up the board for this". Also for a new change under an existing epic, and after an OpenSpec change is implemented, to update its issue and epic and revise the open sub-issues before the pull request is offered for merge.
 compatibility: Claude Code only, needs git, gh and a local project checkout
 metadata:
-  version: 1.4.0
+  version: 1.5.0
 ---
 
 # Change → GitHub Epic
 
-Converts an OpenSpec change proposal into a structured GitHub epic: linked
-issues, a dependency-ordered roadmap, and a developer resource mapping —
-drafted for review, never created without explicit confirmation.
+Converts a user story or a finished plan into a structured GitHub epic:
+linked issues, a dependency-ordered roadmap, and a developer resource
+mapping — drafted for review, and a new epic is never created without
+explicit confirmation.
 
 ## When to use this skill
 
-Run this at the handoff between planning and building. This is planning
-work, not implementation — the goal is to translate an already-drafted
-plan into something the team can plan a sprint around. Three entry points:
+This is planning work, not implementation — the goal is to translate what
+has been thought through into something the team can plan a sprint around.
+OpenSpec work gets its epic before any change is proposed, so that
+proposing checks each issue a second time. Three entry points:
 
 | Source | Run after | Run before | Plan lives in |
 |---|---|---|---|
-| OpenSpec | `/openspec-propose` (or the expanded profile's continue/ff workflows once apply-ready; 1.x: `/opsx:propose`, `/opsx:ff`, `/opsx:continue`) | `/openspec-apply-change` (1.x: `/opsx:apply`) | `openspec/changes/<name>/` |
+| OpenSpec | exploring a user story (`/openspec-explore`; 1.x: `/opsx:explore`) | `/openspec-propose` (1.x: `/opsx:propose`) | the user story and the exploration |
 | SpecKit | `/speckit.tasks` (ideally `/speckit.analyze` too) | `/speckit.implement` | `specs/<NNN-name>/` (`spec.md`, `plan.md`, `tasks.md`) |
 | Claude Code plan session | the plan is approved (plan mode exit) | the first edit | the approved plan (conversation, or the saved plan file) |
 
 **Be proactive.** When one of these workflows reaches its finish line,
 offer this skill before the next step starts, even if the user didn't ask
-and even if the change looks small. Skipping it at the handoff is the usual
-failure: the next command (`/openspec-apply-change`, `/speckit.implement`, or the first
-edit) starts the build with no issues to track it against. Offer once and
+and even if the work looks small. Skipping it at the handoff is the usual
+failure: the next command (`/openspec-propose`, `/speckit.implement`, or the first
+edit) goes ahead with no issue to track it against. Offer once and
 accept a "no" — never block the next step.
 
-Do not run this on a plan that hasn't been finished, and do not run it as
-a substitute for `/openspec-apply-change`, `/speckit.implement` or any other
-implementation step — this skill never writes code.
+Do not run this on a story that hasn't been explored or a plan that isn't
+finished, and do not run it as a substitute for `/openspec-propose`,
+`/speckit.implement` or any other step — this skill never writes code.
 
 **Why the trigger is only best-effort.** A description can be recognized
 and still skipped, and the keys this skill can use (`when_to_use`) only
 improve matching. A skill's own `hooks:` run only after it has loaded, so
 they can't enforce loading. Hard enforcement belongs in a hook in
-`settings.json`, for example a `PostToolUse` hook on `ExitPlanMode` or a
-`UserPromptSubmit` hook matching `/openspec-apply-change` and `/speckit.implement`
-that reminds the model to run this skill first. Explicit `/change-to-github-epic`
-always works.
+`settings.json`, for example a `PostToolUse` hook on `ExitPlanMode` and on
+`Skill`, or a `UserPromptSubmit` hook matching `/openspec-propose` and
+`/speckit.implement`, that reminds the model of this skill. Explicit
+`/change-to-github-epic` always works.
 
-**Claude Code only.** This skill runs `git`/`gh` via shell and reads the
-change folder directly from the local filesystem, so it needs real bash
-and filesystem access to the project's working tree. Plain Claude Desktop
-chat has neither and will fail before it can even resolve which change to
-use. It could in principle run inside Cowork (which does have shell and
-filesystem access), but only if that exact repo — with the OpenSpec
-change folder already generated by `/openspec-propose` — is present in the
+**Claude Code only.** This skill runs `git`/`gh` via shell and reads plans
+and specs directly from the local filesystem, so it needs real bash and
+filesystem access to the project's working tree. Plain Claude Desktop chat
+has neither. It could in principle run inside Cowork (which does have shell
+and filesystem access), but only if that exact repo is present in the
 Cowork workspace, which usually isn't the case.
 
-## Resolving which change
+## Resolving which work
 
-- If invoked with an argument naming a change (or given a path), use that
+- If invoked with an argument naming a story, a spec or a plan, use that
   directly.
-- Otherwise detect the source. OpenSpec: list changes (e.g.
-  `openspec list --json`) and find ones whose planning artifacts are
-  complete (apply-ready). SpecKit: look for `specs/*/tasks.md` (and
+- Otherwise detect the source. OpenSpec: the user story explored in this
+  conversation, or the one the user names (an issue or a document); no
+  change folder is needed. SpecKit: look for `specs/*/tasks.md` (and
   `.specify/`). Plan session: use the plan just approved in this
   conversation. If exactly one candidate matches, use it. If zero or more
   than one match, ask the user which to use before reading any files —
@@ -72,12 +72,18 @@ Read, in this order, from the relevant source. The headings below map the
 three sources onto the same roles; the rest of the skill refers to the
 roles ("scope", "design", "tasks", "requirements").
 
-**OpenSpec** (`openspec/changes/<name>/`):
+**OpenSpec** (a user story and its exploration):
 
-1. `proposal.md` — scope, intent, what's in/out
-2. `design.md` — technical approach; the primary source for dependency detection
-3. `tasks.md` — the ordered task list; source material for individual issues
-4. `specs/` (delta specs) — cross-check that no requirement is missing an issue
+1. The user story — intent, scope and acceptance criteria. Its criteria are
+   the requirements; there is no task list yet.
+2. The exploration — the conversation or the notes it left: technical
+   approach, the primary source for dependency detection, and open questions
+3. `openspec/specs/` — what already behaves this way, so no issue asks for it
+   again
+
+If the story exists only in the conversation, quote it in the epic body so
+there is something to link back to. If it has no acceptance criteria, draft
+them from the exploration and say in the draft that they were inferred.
 
 **SpecKit** (`specs/<NNN-name>/`):
 
@@ -124,10 +130,10 @@ what only GitHub can hold: order, ownership and project state. Compose it
 from steps 2–5, in this order:
 
 - **Title:** `Epic: <change name in plain language>` (not the kebab-case folder name). Sub-issues never use the word "Epic".
-- **Goal:** the problem or opportunity and why now, in one or two sentences (OpenSpec "Why", SpecKit story value, or the plan's goal)
-- **Done when:** two to five measurable exit criteria, each checkable by a test, command or observation (SpecKit `SC-xxx` and Independent Tests, OpenSpec delta-spec scenarios). If the source has none, say so; never invent one.
+- **Goal:** the problem or opportunity and why now, in one or two sentences (the user story, SpecKit story value, or the plan's goal)
+- **Done when:** two to five measurable exit criteria, each checkable by a test, command or observation (SpecKit `SC-xxx` and Independent Tests, the user story's acceptance criteria). If the source has none, say so; never invent one.
 - **Scope:** in and out, from the source
-- **Source of truth:** the path to the change, spec or plan, and the source type
+- **Source of truth:** a link to the user story (with the exploration notes, if saved), or the path to the spec or plan, and the source type. The story stays open until the epic is done, so never close it with a sub-issue's pull request.
 - **Roadmap:** the wave table from step 4, with owner and "needs" columns (this carries the dependency map from step 3 in readable form)
 - **Risks and open questions:** only real ones from the source; omit if none
 - **Project automation:** enabled and disabled workflows
@@ -138,6 +144,15 @@ and stays correct, while a hand-kept list drifts.
 
 **Sizing check before drafting.** Count the issues and estimate effort
 first, because it decides whether an epic is the right shape at all.
+
+OpenSpec work has no task list yet, so its sizing line reads `N issues from
+M criteria`, with no effort estimate.
+
+For OpenSpec work that fits one sub-issue, do not offer a single issue on
+its own, because every change needs an issue under an epic. If an open epic
+fits, add the sub-issue to it (see "A new change under an existing epic").
+If none does, offer an epic with one sub-issue. The question below is for
+SpecKit and plan sessions.
 
 - **Under about three issues or a few days: ask first.** Stop before
   writing the full epic and put one short question to the user: "This is
@@ -161,40 +176,39 @@ The epic should be readable top to bottom as the single place the team goes
 to understand what is being built, why, in what order and by whom, without
 opening every linked issue first.
 
-### 2. Convert tasks into issues
+### 2. Cut the work into issues
 
-Walk `tasks.md` top to bottom, but do not copy its section headings into
-issues. In OpenSpec those headings are usually layers (data, rendering,
-UI), and a layer ships nothing a user can check until every layer is done.
-Cut by outcome instead (full rules in `references/epic-writing.md` §4):
+Cut by outcome, never by layer: a layer (data, rendering, UI) ships nothing
+a user can check until every layer is done. Full rules are in
+`references/epic-writing.md` §4.
 
-- **One issue per spec requirement or user story.** Map each OpenSpec
-  delta-spec requirement and each SpecKit user story to one issue, and put
-  the tasks that deliver it in that issue, whichever `tasks.md` section they
-  sit in. Show the mapping in the draft.
+- **OpenSpec: cut the story's acceptance criteria into outcomes.** Each
+  criterion of the story is in exactly one sub-issue. Show the mapping in
+  the draft.
+- **SpecKit: one issue per user story.** Put the tasks that deliver it in
+  that issue, whichever `tasks.md` section they sit in.
 - **Enabler issues are allowed, but named.** Shared setup that several
   slices need (a migration, a token helper) is its own issue, titled as an
   enabler and saying which slices it unblocks. Do not create an enabler
   per layer of one slice.
-- **Fall back to `tasks.md` grouping** only when there is no requirement or
-  story to map to (plan sessions, or tasks outside any requirement such as
+- **Fall back to grouping tasks** only when there is no criterion or story
+  to map to (plan sessions, or SpecKit tasks outside any story such as
   cleanup). Group related sub-tasks into one reviewable unit, and don't
   create one issue per checklist line.
 
 Each issue should include:
 
-- A title derived from the task
-- Acceptance criteria pulled from the corresponding spec scenarios (OpenSpec
-  WHEN/THEN, SpecKit Given/When/Then), so the issue is done when its
-  scenarios pass. Cut issues by outcome (a SpecKit user story, an OpenSpec
-  capability), not by layer, and keep the test task ahead of the
-  implementation task in the checklist.
-- A reference back to the source (the OpenSpec change folder, the SpecKit
+- A title naming its outcome
+- Acceptance criteria from the source (the user story's criteria, SpecKit
+  Given/When/Then), so the issue is done when they pass
+- A reference back to the source (the user story, the SpecKit
   `specs/<NNN-name>/` folder, or the saved plan file), so reviewers can
   trace the issue to where it came from
-- The task checklist for that issue, copied from `tasks.md` (or the plan
-  steps). Add one line under it: "Copied from `<path>` — the source file
-  stays the source of truth; this list can drift."
+- SpecKit and plan sessions only: the task checklist for that issue, test
+  task ahead of implementation, with one line under it: "Copied from
+  `<path>` — the source file stays the source of truth; this list can
+  drift." An OpenSpec issue carries no task list: tasks are written later,
+  in the change.
 
 **Every issue gets relationships**, set at creation, not left in prose:
 
@@ -210,8 +224,9 @@ Each issue should include:
 
 ### 3. Identify dependencies
 
-Read `design.md` for technical ordering constraints (e.g., "requires the
-new `creators` table migration before the profile UI can be built"). Two
+Read the exploration, SpecKit's `plan.md` or the plan for technical
+ordering constraints (e.g., "requires the new `creators` table migration
+before the profile UI can be built"). Two
 issues are dependent if one's implementation is a technical prerequisite
 for the other, not merely if they're related in subject matter. Record
 dependencies explicitly, issue-to-issue — this feeds directly into both
@@ -286,7 +301,7 @@ there is no separate top-level roadmap or resource section:
 **In:** ... **Out:** ...
 
 ### Source of truth
-<path> — <OpenSpec | SpecKit | Plan session>
+<story link or path> — <OpenSpec | SpecKit | Plan session>
 
 ### Roadmap
 | Wave | Issue | Owner | Needs |
@@ -402,9 +417,10 @@ create calls, and report each as pass or fail with the numbers:
   the progress itself.
 - **Dependencies:** the blocked-by links match the plan exactly, in both
   directions, for every issue, not just a spot-check.
-- **Coverage:** every task from `tasks.md` (or plan step) appears in
-  exactly one issue. State the count per issue and the total, e.g.
-  `6+3+4 = 13 of 13 tasks`. Zero or two appearances is a failure.
+- **Coverage:** every criterion of the user story (OpenSpec), task
+  (SpecKit) or plan step appears in exactly one issue. State the count per
+  issue and the total, e.g. `3+2+2 = 7 of 7 criteria`. Zero or two
+  appearances is a failure.
 - **Assignee:** each issue is assigned as drafted. If the draft left
   owners unset, they must be unset.
 - **Status and fields:** the board item for each issue (epic and children)
@@ -429,10 +445,10 @@ Most changes after the first already have an epic. Do not draft a second one.
    If no epic is named, look for open issues with "Epic" in the title, and ask
    only if more than one could fit.
 2. If a sub-issue already describes the work, use it.
-3. If none does, draft one (title, why, acceptance criteria, tasks) and wait
-   for confirmation, as in step 6. Then create it with
-   `gh issue create --parent <epic>`, adding `--blocked-by` for what it needs,
-   and add its row to the epic's Roadmap.
+3. If none does, create one (title, why, acceptance criteria) without asking,
+   with `gh issue create --parent <epic>`, adding `--blocked-by` for what it
+   needs. Add its row to the epic's Roadmap and tell the user what you added.
+   Leave it unassigned unless an ownership section names someone.
 4. Name both in the change's `proposal.md`, under the title: `Epic: #<number>`
    and `Issue: #<number>`, one `Issue:` line per sub-issue the change covers.
    Do this before the plan is approved: a repository with `spec-gate` refuses a
@@ -455,9 +471,31 @@ is offered for merge:
 6. If every criterion left on the issue is met, add `Closes #<issue>` to the
    pull request body. Otherwise leave it open and say in the comment what remains.
 
+### Revise the open sub-issues
+
+What a build teaches reaches the issues not yet built. Also before the pull
+request is offered for merge, list the epic's open sub-issues, check each
+against what was built and revise those the build affects:
+
+| What the build did | Revision |
+|---|---|
+| Met every criterion of a later sub-issue | comment the test for each criterion; add `Closes #<n>` to this pull request |
+| Met some of them | remove those criteria and comment |
+| Made it unnecessary | comment why; close as not planned only after the pull request has merged |
+| Changed an interface, added a dependency or refactored what it relies on | update its body and comment |
+| Affected a sub-issue that already has a proposed change | update that change's plan and ask the owner to sign it again |
+
+Work the build shows to be missing is finished in this change when the current
+issue's criteria need it, and otherwise filed as a new sub-issue of the same
+epic, in the backlog.
+
+Then correct the epic's Roadmap and the blocked-by links between its
+sub-issues. The comment on the epic lists every sub-issue touched, or says
+that none was affected.
+
 Read an issue body again just before editing it (`gh issue view <n> --json body`),
 change only the lines concerned and write it back with `gh issue edit --body-file`.
-Ticking, correcting and commenting need no confirmation; creating an issue does.
+Nothing here needs confirmation, a new sub-issue included; only a new epic does.
 
 ## Assignees
 
@@ -469,8 +507,9 @@ shared or org repo with no ownership source, leave issues unassigned.
 
 ## Explicit boundaries
 
-- Never call any GitHub-creating action before the person has reviewed
-  and confirmed the draft.
+- Never create an epic, or a sub-issue of a new epic, before the person has
+  reviewed and confirmed the draft. Only a sub-issue of an existing epic is
+  added without asking.
 - Never guess a developer's ownership assignment, a priority, an effort
   estimate, or any other project field that represents a judgment call —
   always flag these as unset/unassigned instead of presenting them as
@@ -478,9 +517,9 @@ shared or org repo with no ownership source, leave issues unassigned.
 - Never guess which repository or which GitHub Project to file into —
   resolve explicitly (see "Determining the target repo and project") or
   ask.
-- Never use this skill to skip or replace `/openspec-apply-change`,
+- Never use this skill to skip or replace `/openspec-propose`,
   `/speckit.implement` or the build of an approved plan — it produces
   planning artifacts for the team, not code.
-- The change files (or plan) stay the source of truth. The checklists in
-  the issues are copies and can drift; when they disagree, the source wins.
-  Issue checkboxes tick as the work is done.
+- Once a change, spec or plan exists, it is the source of truth for its
+  issue. The checklists in the issues are copies and can drift; when they
+  disagree, the source wins. Issue checkboxes tick as the work is done.
