@@ -246,6 +246,9 @@ edit of the plan needs a new one. A waiver stops counting when a file it covers 
 `.github/workflows/spec-gate.yml` runs `check` on every PR with the code and keys from `main`.
 Require `spec-gate` in `protect-main` only together with "require branches to be up to date": a
 passing check is not run again when `main` moves, so one signature could pass two PRs.
+A public repo also needs an Actions policy (Settings, Actions, Policies) that allows
+`pull_request_target`, and only that, for `.github/workflows/spec-gate.yml`. Without it GitHub
+blocks the run and no check appears on the PR.
 
 **The approval key**, once. Give it a passphrase and use it for nothing else:
 
