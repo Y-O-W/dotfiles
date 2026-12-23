@@ -27,7 +27,7 @@ class ConventionsTest < Minitest::Test
   def test_allows_environment_files
     %w[README.md home/dot_zshrc home/dot_Brewfile home/dot_config/ghostty/config.ghostty
        home/dot_vim/plugin/stdheader.vim home/dot_config/starship.toml .github/workflows/ci.yml
-       home/dot_gitconfig.tmpl home/agent.plist.tmpl].each { |path| assert_allowed path, "x\n" }
+       home/dot_gitconfig.tmpl home/agent.plist.tmpl openspec/changes/add-thing/approval.sig].each { |path| assert_allowed path, "x\n" }
   end
 
   def test_rejects_other_languages_by_extension
