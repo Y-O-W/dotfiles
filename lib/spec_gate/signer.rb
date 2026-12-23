@@ -44,6 +44,9 @@ module SpecGate
 
       validate(change)
       files = plan_files(folder)
+      unless Approval.names_issue?(files["proposal.md"].to_s)
+        refuse "#{folder}/proposal.md names no issue: add a line like \"Issue: #12\""
+      end
       show "Approving #{change}:", files.keys
       signature = signature_of(Approval.plan_message(change, files))
       File.binwrite(File.join(@repo, folder, Approval::SIGNATURE), signature)

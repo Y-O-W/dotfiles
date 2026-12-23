@@ -82,8 +82,8 @@ module SpecGateRepo
     File.read("#{file}.sig")
   end
 
-  def plan(folder = PLAN)
-    add "#{folder}/proposal.md", "Add a thing.\n"
+  def plan(folder = PLAN, issue: "Issue: #12")
+    add "#{folder}/proposal.md", "#{issue}\n\nAdd a thing.\n"
     add "#{folder}/tasks.md", "- [ ] 1.1 Add it\n"
     add "#{folder}/specs/thing/spec.md", "## ADDED Requirements\n"
   end

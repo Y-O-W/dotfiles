@@ -55,6 +55,33 @@ class SpecGateApprovalTest < Minitest::Test
     assert_equal CODE, unapproved
   end
 
+  def test_a_plan_may_name_an_issue_in_another_repository
+    plan(issue: "Issue: Y-O-W/dotfiles#12")
+    approve @key
+    archive
+    change_code
+
+    assert_empty unapproved
+  end
+
+  def test_the_issue_line_may_end_in_spaces_or_a_windows_line_ending
+    ["Issue: #12  ", "Issue: #12\r", "Epic: #3\r\nIssue: #12\r"].each do |line|
+      assert SpecGate::Approval.names_issue?("#{line}\n\nAdd a thing.\n".b), line.inspect
+    end
+  end
+
+  def test_a_signed_plan_without_an_issue_covers_nothing
+    ["", "Epic: #12", "Issue: #", "Issue: TBD", "Issue: 12", "See Issue: #12 first", "Issue: #12 and #13"].each do |line|
+      plan(issue: line)
+      approve @key
+      archive
+      change_code
+
+      assert_equal CODE, unapproved, line.inspect
+      git(@repo, "reset", "--quiet", "--hard", "main")
+    end
+  end
+
   def test_ticking_tasks_keeps_the_signature
     signed_plan
     add "#{PLAN}/tasks.md", "- [x] 1.1 Add it\n"
@@ -65,7 +92,7 @@ class SpecGateApprovalTest < Minitest::Test
   end
 
   def test_any_other_edit_of_the_plan_breaks_the_signature
-    { "proposal.md" => "Add two things.\n", "tasks.md" => "- [x] 1.1 Add them\n",
+    { "proposal.md" => "Issue: #12\n\nAdd two things.\n", "tasks.md" => "- [x] 1.1 Add them\n",
       "design.md" => "Added later.\n" }.each do |file, content|
       signed_plan
       add "#{PLAN}/#{file}", content
@@ -119,7 +146,7 @@ class SpecGateApprovalTest < Minitest::Test
   def test_a_finished_changes_name_is_not_used_again
     on_main { plan(ARCHIVED) }
     plan
-    add "#{PLAN}/proposal.md", "Add another thing.\n"
+    add "#{PLAN}/proposal.md", "Issue: #12\n\nAdd another thing.\n"
     approve @key
     move PLAN, "openspec/changes/archive/2026-12-23-add-thing"
     change_code

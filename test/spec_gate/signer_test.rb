@@ -149,6 +149,13 @@ class SpecGateSignerTest < Minitest::Test
     refute_path_exists File.join(@repo, SIGNATURE)
   end
 
+  def test_refuses_a_change_that_names_no_issue
+    valid_change(issue: "")
+
+    assert_refused(/names no issue/) { signer.approve("add-thing") }
+    refute_path_exists File.join(@repo, SIGNATURE)
+  end
+
   def test_refuses_a_name_an_archived_change_has
     valid_change
     add "#{ARCHIVED}/proposal.md"
@@ -199,8 +206,8 @@ class SpecGateSignerTest < Minitest::Test
     end
   end
 
-  def valid_change
-    add "#{PLAN}/proposal.md", "## Why\n\nA test needs a change that passes strict validation.\n\n" \
+  def valid_change(issue: "Issue: #12")
+    add "#{PLAN}/proposal.md", "#{issue}\n\n## Why\n\nA test needs a change that passes strict validation.\n\n" \
                                "## What Changes\n\n- Add a thing.\n"
     add "#{PLAN}/tasks.md", "## 1. Thing\n\n- [ ] 1.1 Add it\n"
     add "#{PLAN}/specs/thing/spec.md", "## ADDED Requirements\n\n### Requirement: A thing exists\n" \
