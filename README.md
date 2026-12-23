@@ -143,6 +143,9 @@ fills it with one project's facts. Scope its entries to that project by name, an
 `bin/sync-dotfiles ~/.claude/settings.json`, never `chezmoi re-add`. Invalid live JSON fails the
 apply rather than being overwritten.
 
+**Default model:** the tracked base sets `model` and, under `modelSettings`, that model's effort
+level. An apply resets what `/model` or `/effort` saved for them, so change both in the base.
+
 **`brand-tokens` is an external.** It is cloned from `github.com/Y-O-W/brand` at a pinned tag; that
 repo is its home, so don't `chezmoi add` or edit it in place. To upgrade, change the tag (twice) in
 `.chezmoiexternal.toml` and run `chezmoi apply --refresh-externals`.
