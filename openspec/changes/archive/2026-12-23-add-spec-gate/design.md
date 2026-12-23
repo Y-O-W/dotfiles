@@ -50,7 +50,7 @@ See proposal.md for the motivation. Constraints that shape the approach:
 - A valid signature lets any code through in the same diff, related to the plan or not → pull request review.
 - A signed change waiting on `main` can still be spent once on unrelated code, by archiving it → pull request review.
 - An archive can write more into a main spec than the delta says → pull request review.
-- The `protect-main` ruleset has an admin bypass, which also works for an agent using the owner's login → decide whether to keep it when making the check required.
+- The `protect-main` ruleset has an admin bypass, which also works for an agent using the owner's login → decide whether to keep it when making the check required. Decided 2026-12-23: kept, as the way back from a lost key.
 - Whether a locked 1Password still lists its keys is untested, and an agent set up elsewhere than the two sockets is not seen. The guard catches a setup mistake, it does not prove the key is unreachable → the key stays out of 1Password.
 - A socket left behind by a quit 1Password refuses signing until the app runs again → the message says so.
 - A lost approval key blocks every change → the owner adds a new key in a pull request and merges it with the admin bypass.

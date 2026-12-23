@@ -113,8 +113,9 @@ per script in `~/.git-hooks/`. They run alongside a repo's own hooks; `core.hook
   offered, not a message it writes; this enforces it for every tool that commits.
 - **protect-main:** GitHub Free can't protect branches on private repos. Public repos get a
   ruleset, but this repo's has an admin bypass (`always`) that also lets an agent using your
-  credentials push to `main`, so it uses the hook too. The opt-in lives in untracked `.git/config`;
-  `bin/newrepo` sets it for new private repos. Merging a PR on GitHub never runs `git push`.
+  credentials push to `main` or merge past a failing check, so it uses the hook too. The opt-in
+  lives in untracked `.git/config`; `bin/newrepo` sets it for new private repos. Merging a PR on
+  GitHub never runs `git push`.
 - **scan-staged-secrets:** private repos on the Free plan get no GitHub secret scanning, so this is
   their only scan. Output is redacted. A missing or failing `gitleaks` warns and lets the commit
   through. False positive: add the printed fingerprint to the repo's `.gitleaksignore`.
@@ -230,6 +231,10 @@ it together, and split large work into several changes. Free to edit: `LICENSE`,
 approval, other documentation included. Main specs change only through an archive. The agent
 never signs.
 
+**An approval is used once.** An archived change and a waiver that are on `main` are finished:
+editing or deleting them, or adding to an archived change's folder, needs approval too. A change
+name is used once, and `approve` refuses one that is already archived.
+
 ```sh
 bin/spec-gate check [--base <ref>] [--head <ref>]   # what still needs approval (base: origin/main)
 bin/spec-gate approve <change>                      # sign a change's plan, then commit approval.sig
@@ -239,6 +244,8 @@ bin/spec-gate waive "<reason>" [--base <ref>]       # for a small fix: commit it
 `check` judges commits, not the working tree. Ticking a task keeps a plan's signature; any other
 edit of the plan needs a new one. A waiver stops counting when a file it covers changes.
 `.github/workflows/spec-gate.yml` runs `check` on every PR with the code and keys from `main`.
+Require `spec-gate` in `protect-main` only together with "require branches to be up to date": a
+passing check is not run again when `main` moves, so one signature could pass two PRs.
 
 **The approval key**, once. Give it a passphrase and use it for nothing else:
 
@@ -250,6 +257,10 @@ echo "owner namespaces=\"spec-gate\" $(cut -d' ' -f1,2 ~/.ssh/spec_approval.pub)
 Never add it to an SSH agent, and never make it a 1Password SSH Key item: signing refuses a key
 that an agent holds. The passphrase may be kept in 1Password as an ordinary item. `SPEC_GATE_KEY`
 points at a key elsewhere. A lost key means adding a new one in a PR merged with the admin bypass.
+
+**The admin bypass** of the `protect-main` ruleset is kept on purpose, as that way back from a lost
+key. It overrides every check, `spec-gate` included, for anything using your login, so merge past a
+failing check for no other reason.
 
 **Another language** only if Ruby can't do the job: add the file and the reason to
 `test/exceptions.txt`. The Python that predates the rule is in `test/grandfathered.txt`; remove a

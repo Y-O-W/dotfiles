@@ -95,6 +95,51 @@ class SpecGateTest < Minitest::Test
     assert_needs_approval
   end
 
+  def test_editing_an_archived_change_needs_approval
+    on_main { add "#{ARCHIVED}/proposal.md" }
+    add "#{ARCHIVED}/proposal.md", "reworded\n"
+
+    assert_needs_approval "#{ARCHIVED}/proposal.md"
+  end
+
+  def test_deleting_an_archived_change_needs_approval
+    on_main { add "#{ARCHIVED}/proposal.md" }
+    File.delete(File.join(@repo, ARCHIVED, "proposal.md"))
+
+    assert_needs_approval "#{ARCHIVED}/proposal.md"
+  end
+
+  def test_adding_a_file_to_an_archived_change_needs_approval
+    on_main { add "#{ARCHIVED}/proposal.md" }
+    add "#{ARCHIVED}/specs/thing/spec.md"
+
+    assert_needs_approval "#{ARCHIVED}/specs/thing/spec.md"
+  end
+
+  def test_editing_or_deleting_a_waiver_on_the_base_needs_approval
+    on_main do
+      add "openspec/waivers/old"
+      add "openspec/waivers/old.sig"
+    end
+    add "openspec/waivers/old", "reworded\n"
+    File.delete(File.join(@repo, "openspec/waivers/old.sig"))
+
+    assert_needs_approval "openspec/waivers/old", "openspec/waivers/old.sig"
+  end
+
+  # The second folder's name starts with the finished one's, and is still new.
+  def test_new_archives_and_waivers_beside_finished_ones_are_exempt
+    on_main do
+      add "#{ARCHIVED}/proposal.md"
+      add "openspec/waivers/old"
+    end
+    add "#{ARCHIVED}-too/proposal.md"
+    add "openspec/changes/add-other/proposal.md"
+    add "openspec/waivers/new"
+
+    assert_needs_approval
+  end
+
   def test_compares_with_the_merge_base
     add "README.md"
     commit "Document"

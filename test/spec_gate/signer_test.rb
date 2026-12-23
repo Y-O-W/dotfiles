@@ -149,6 +149,14 @@ class SpecGateSignerTest < Minitest::Test
     refute_path_exists File.join(@repo, SIGNATURE)
   end
 
+  def test_refuses_a_name_an_archived_change_has
+    valid_change
+    add "#{ARCHIVED}/proposal.md"
+
+    assert_refused(/already archived/) { signer.approve("add-thing") }
+    refute_path_exists File.join(@repo, SIGNATURE)
+  end
+
   def test_refuses_a_name_that_is_not_a_change
     ["no-such-change", "archive", "../..", "--all"].each do |name|
       assert_refused(/no change/) { signer.approve(name) }
