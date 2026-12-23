@@ -102,6 +102,31 @@ class SpecGateApprovalTest < Minitest::Test
     end
   end
 
+  def test_a_finished_change_edited_since_still_covers_nothing
+    on_main do
+      signed_plan
+      archive
+    end
+    signed = File.join(@dir, "signed")
+    FileUtils.cp_r(File.join(@repo, ARCHIVED), signed)
+    on_main { add "#{ARCHIVED}/proposal.md", "Add a thing, reworded.\n" }
+    FileUtils.cp_r(signed, File.join(@repo, "openspec/changes/archive/2026-12-23-add-thing"))
+    change_code
+
+    assert_equal CODE, unapproved
+  end
+
+  def test_a_finished_changes_name_is_not_used_again
+    on_main { plan(ARCHIVED) }
+    plan
+    add "#{PLAN}/proposal.md", "Add another thing.\n"
+    approve @key
+    move PLAN, "openspec/changes/archive/2026-12-23-add-thing"
+    change_code
+
+    assert_equal CODE, unapproved
+  end
+
   def test_an_archived_change_the_diff_does_not_touch_covers_nothing
     on_main do
       signed_plan
@@ -188,6 +213,30 @@ class SpecGateApprovalTest < Minitest::Test
     File.delete(File.join(@repo, "openspec/waivers/fix.sig"))
 
     assert_equal CODE, unapproved
+  end
+
+  def test_a_signed_waiver_may_cover_a_waiver_deletion
+    on_main { add "openspec/waivers/old" }
+    File.delete(File.join(@repo, "openspec/waivers/old"))
+    waive
+
+    assert_empty unapproved
+  end
+
+  def test_a_waiver_for_one_waiver_deletion_does_not_cover_another
+    on_main do
+      add "openspec/waivers/old"
+      add "openspec/waivers/other"
+    end
+    File.delete(File.join(@repo, "openspec/waivers/old"))
+    message = waiver_message
+    git(@repo, "reset", "--quiet", "--hard", "main")
+
+    File.delete(File.join(@repo, "openspec/waivers/other"))
+    add "openspec/waivers/fix", message
+    add "openspec/waivers/fix.sig", signature(@key, message)
+
+    assert_equal ["openspec/waivers/other"], unapproved
   end
 
   def test_openspec_still_validates_with_a_waiver_in_place

@@ -18,7 +18,7 @@ The check SHALL compare a head commit with its merge base and SHALL fail, naming
 - **THEN** the check fails with the reason
 
 ### Requirement: Only files that cannot alter behaviour are exempt
-A diff SHALL need no signature when each changed file is `LICENSE`, a `README.md`, a file inside a change folder or a waiver file. Every other file SHALL need approval, so an instruction file for a new agent tool is covered without being named. A symlink or executable, and a `README.md` under a hidden, `skills`, `home` or `openspec` folder, SHALL NOT be exempt.
+A diff SHALL need no signature when each changed file is `LICENSE`, a `README.md`, a file inside a change folder or a waiver file, except as finished approvals require. Every other file SHALL need approval, so an instruction file for a new agent tool is covered without being named. A symlink or executable, and a `README.md` under a hidden, `skills`, `home` or `openspec` folder, SHALL NOT be exempt.
 
 #### Scenario: Documentation only
 - **WHEN** a diff changes only `README.md`
@@ -45,7 +45,7 @@ A diff SHALL need no signature when each changed file is `LICENSE`, a `README.md
 - **THEN** the check passes
 
 ### Requirement: A signed plan covers a diff
-A change SHALL cover a diff only when the diff archives it, the folder was not already archived on the base, and its plan carries a signature from a key allowed on the base. A change is therefore implemented and archived in one pull request, and its approval is used once. The plan is every file in the folder apart from the signature.
+A change SHALL cover a diff only when the diff archives it, no change of that name is archived on the base, and its plan carries a signature from a key allowed on the base. A change is therefore implemented and archived in one pull request, its approval is used once and its name is not used again. The plan is every file in the folder apart from the signature.
 
 #### Scenario: Signed plan and its implementation
 - **WHEN** a diff adds a signed change folder under `openspec/changes/archive/` and edits `lib/conventions.rb`
@@ -73,6 +73,14 @@ A change SHALL cover a diff only when the diff archives it, the folder was not a
 
 #### Scenario: Signature copied from a finished change
 - **WHEN** a diff archives a copy of a change already archived on the base, signature included, under the same or another name
+- **THEN** the change does not cover the diff
+
+#### Scenario: Finished change edited since
+- **WHEN** the base's archive of a change was edited, and a diff archives the folder as it was first signed
+- **THEN** the change does not cover the diff
+
+#### Scenario: Name used again
+- **WHEN** a diff archives a newly signed change whose name is already archived on the base
 - **THEN** the change does not cover the diff
 
 #### Scenario: Approved change not touched
@@ -146,3 +154,33 @@ The pull request check SHALL take its workflow, its code and the allowed keys fr
 #### Scenario: Pull request rewrites the check
 - **WHEN** a pull request changes the checking code so that it always passes
 - **THEN** the pull request is still judged by the code on the base branch
+
+### Requirement: Finished approvals stay as they are
+A diff that adds, edits or deletes a file in an archive folder that exists on the base, or that edits or deletes a waiver file that exists on the base, SHALL need approval for that file.
+
+#### Scenario: Archived change edited
+- **WHEN** a diff edits a file of a change archived on the base
+- **THEN** the check fails and names the file
+
+#### Scenario: Archived change deleted
+- **WHEN** a diff deletes a change archived on the base
+- **THEN** the check fails
+
+#### Scenario: File added to an archived change
+- **WHEN** a diff adds a file to an archive folder that exists on the base
+- **THEN** the check fails
+
+#### Scenario: Waiver deleted
+- **WHEN** a diff deletes a waiver that exists on the base
+- **THEN** the check fails, unless a signed waiver or change covers that deletion
+
+#### Scenario: Newly archived change
+- **WHEN** a diff adds only the files of an archive folder that is not on the base
+- **THEN** the check passes
+
+### Requirement: Approving refuses a used name
+Approving SHALL refuse a change whose name an archived change already has.
+
+#### Scenario: Name of a finished change
+- **WHEN** `approve` names a change whose name is in the archive
+- **THEN** it refuses, says why and writes nothing

@@ -15,6 +15,7 @@ module SpecGate
 
   PLAIN_MODES = %w[100644 000000].freeze
   CHANGES = "openspec/changes/"
+  ARCHIVE = "#{CHANGES}archive/".freeze
   WAIVERS = "openspec/waivers/"
   # A plan or a waiver is how approval is asked for, so it needs none itself.
   PLAN_FOLDERS = [CHANGES, WAIVERS].freeze
@@ -91,18 +92,31 @@ module SpecGate
     base = commit_id(repo, base)
     head = commit_id(repo, head)
     changed = changed_files(repo, base:, head:)
-    needing = changed.reject { |file| exempt?(file) }.map(&:path)
+    archived = archived_folders(repo, base)
+    needing = changed.reject { |file| exempt?(file, archived) }.map(&:path)
     return needing if needing.empty?
 
     Approval.new(repo, base:, head:).uncovered(needing, changed:)
   end
 
   # Whether a changed file cannot alter behaviour, so needs no signature.
-  def exempt?(file)
+  def exempt?(file, archived)
     # A symlink, executable or submodule on either side is never exempt.
     return false unless PLAIN_MODES.include?(file.old_mode) && PLAIN_MODES.include?(file.new_mode)
+    return false if finished_approval?(file, archived)
 
     file.path.start_with?(*PLAN_FOLDERS) || documentation?(file.path)
+  end
+
+  # Whether the file belongs to an approval the base has finished with, so that changing
+  # it needs a new one: anything in an archived change's folder, or a waiver already there.
+  # archived is the base's archive folders, each ending in a slash.
+  def finished_approval?(file, archived)
+    # A waiver is judged by itself: one this diff adds is new.
+    return file.old_mode != "000000" if file.path.start_with?(WAIVERS)
+
+    # An archive is judged by its folder, so that a file added to it counts too.
+    file.path.start_with?(*archived)
   end
 
   # Names what is safe, never what steers an agent: those names change, and a file
@@ -124,6 +138,17 @@ module SpecGate
       old_mode, new_mode, old_id, new_id = modes.delete_prefix(":").split
       ChangedFile.new(path:, old_mode:, new_mode:, old_id:, new_id:)
     end
+  end
+
+  # The folders of the changes a commit has archived, each ending in a slash.
+  def archived_folders(repo, commit)
+    listing = git(repo, "ls-tree", "-d", "-z", "--name-only", "--full-tree", commit, "--", ARCHIVE)
+    listing.split("\0").map { |path| "#{path}/" }
+  end
+
+  # A change's name, without the date that archiving puts in front of it.
+  def change_name(folder)
+    File.basename(folder).sub(/\A\d{4}-\d{2}-\d{2}-/, "")
   end
 
   def commit_id(repo, ref)

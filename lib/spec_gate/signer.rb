@@ -40,6 +40,7 @@ module SpecGate
       unless change.match?(/\A[a-z0-9][a-z0-9-]*\z/) && change != "archive" && File.directory?(File.join(@repo, folder))
         refuse "no change named #{change}"
       end
+      refuse "a change named #{change} is already archived: pick another name" if archived?(change)
 
       validate(change)
       files = plan_files(folder)
@@ -104,6 +105,11 @@ module SpecGate
       3.times { offset += 4 + data.unpack1("N", offset:) }
       offset += 4 # number of keys
       [data.byteslice(offset + 4, data.unpack1("N", offset:))].pack("m0")
+    end
+
+    # check would refuse the signature later, so say so before the passphrase.
+    def archived?(change)
+      Dir.glob("*", base: File.join(@repo, ARCHIVE)).any? { |folder| SpecGate.change_name(folder) == change }
     end
 
     def validate(change)

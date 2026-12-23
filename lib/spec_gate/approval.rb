@@ -11,7 +11,6 @@ module SpecGate
   # What the owner signs, and which of a diff's paths those signatures cover.
   # Everything is read from the two commits, never from the working tree.
   class Approval
-    ARCHIVE = "#{CHANGES}archive/".freeze
     SPECS = "openspec/specs/"
     SIGNATURE = "approval.sig"
     FOLDER = %r{\Aopenspec/changes/(?:archive/[^/]+|(?!archive/)[^/]+)(?=/)}
@@ -26,9 +25,11 @@ module SpecGate
       "plan #{name.b}\0#{lines.join}"
     end
 
-    # Every changed path with what it was and what it became. The waivers themselves stay out.
+    # Every changed path with what it was and what it became. Only added waiver files stay
+    # out, as a waiver cannot name itself; editing or deleting one is part of the diff.
     def self.diff_fingerprint(changed)
-      lines = changed.reject { |file| file.path.start_with?(WAIVERS) }.sort_by(&:path).map do |file|
+      named = changed.reject { |file| file.path.start_with?(WAIVERS) && file.old_mode == "000000" }
+      lines = named.sort_by(&:path).map do |file|
         "#{file.old_mode} #{file.new_mode} #{file.old_id} #{file.new_id} #{file.path}\0"
       end
       Digest::SHA256.hexdigest(lines.join)
@@ -87,25 +88,17 @@ module SpecGate
       signature = tree[SIGNATURE]
       return false unless signature && tree.values.all? { |mode, _| mode == "100644" }
 
-      name = change_name(folder)
-      message = message_for(name, tree)
-      signed?(message, blob(signature.last)) && !archived_on_base?(name, message)
+      name = SpecGate.change_name(folder)
+      return false if used_name?(name)
+
+      files = tree.reject { |path, _| path == SIGNATURE }.transform_values { |_, id| blob(id) }
+      signed?(self.class.plan_message(name, files), blob(signature.last))
     end
 
-    def change_name(folder)
-      File.basename(folder).sub(/\A\d{4}-\d{2}-\d{2}-/, "")
-    end
-
-    def message_for(name, tree)
-      self.class.plan_message(name, tree.reject { |path, _| path == SIGNATURE }.transform_values { |_, id| blob(id) })
-    end
-
-    # A finished change's folder copied back must not approve anything again.
-    def archived_on_base?(name, message)
-      folders = tree(@base, ARCHIVE.chomp("/")).keys.map { |path| path.split("/").first }.uniq
-      folders.any? do |folder|
-        change_name(folder) == name && message_for(name, tree(@base, "#{ARCHIVE}#{folder}")) == message
-      end
+    # A name is spent once the base has archived it. The signature covers the name, so a
+    # copy under another one is unsigned, and no edit of the old archive frees it.
+    def used_name?(name)
+      SpecGate.archived_folders(@repo, @base).any? { |folder| SpecGate.change_name(folder) == name }
     end
 
     def delta?(plans, path)
