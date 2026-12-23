@@ -21,6 +21,13 @@ class ClaudeSettingsTest < Minitest::Test
     assert_equal({ "allow" => ["x"] }, build["autoMode"])
   end
 
+  def test_the_tracked_base_defaults_to_sonnet_at_high_effort
+    base = JSON.parse(File.read(File.join(ROOT, "home/.chezmoitemplates/claude-settings.json")))
+
+    assert_equal "claude-sonnet-5-6", base["model"]
+    assert_equal "high", base.dig("modelSettings", "claude-sonnet-5-6", "effortLevel")
+  end
+
   private
 
   def build
