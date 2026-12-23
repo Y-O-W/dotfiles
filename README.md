@@ -130,8 +130,8 @@ history is never scanned. To add a hook: a script in `home/dot_git-hooks/` plus 
 - **`settings.json`:** hook wiring, and deny rules for `git push` to `main`/`master`.
 - **`CLAUDE.md`:** global rules that can't be inferred, each with its reason, incident and date.
 - **`hooks/`:** `shell-write-guard.py` ([Shell scripts](#shell-scripts)), `skill-usage-tracker.py`
-  (logs skill use, suggests a review every 10 uses), `epic-handoff-nudge.py` (offers the
-  `change-to-github-epic` skill when a plan is approved).
+  (logs skill use, suggests a review every 10 uses), `epic-handoff-nudge.py` (reminds of the
+  `change-to-github-epic` skill when a change is proposed or a plan is approved; never blocks).
 - **`skills/`:** every personal skill as a tracked copy; Desktop uploads and `synced/` are derived,
   not backups. Vendored skills (`kepano/obsidian-skills`) record their source in
   `vendor/kepano-obsidian-skills/UPSTREAM.md`.
@@ -210,8 +210,10 @@ bundle exec rake                     # validate the specs, then run the tests
 bundle exec rake test                # tests only
 ```
 
-1. **Spec:** propose a change with `/openspec-propose`; it lands in `openspec/changes/`. Its
-   `proposal.md` names the epic and issue with the lines `Epic: #<number>` and `Issue: #<number>`.
+1. **Spec:** explore the user story, then create its epic and sub-issues
+   (`/change-to-github-epic`). Propose a change for one with `/openspec-propose`; it lands in
+   `openspec/changes/`. Its `proposal.md` names the epic and issue with the lines
+   `Epic: #<number>` and `Issue: #<number>`.
 2. **Approve:** the owner reads it and runs `bin/spec-gate approve <change>`.
 3. **Test:** write the failing test in `test/<path>_test.rb`.
 4. **Code:** implement in `lib/<path>.rb` until it passes. Commands in `bin/` stay thin.
@@ -219,6 +221,7 @@ bundle exec rake test                # tests only
    same pull request. Until then `check` still lists the files.
 6. **Update the issue and epic:** before the pull request is offered for merge, tick what was met,
    correct what the build changed and comment on both. Verifying and archiving do not finish it.
+   Then revise the epic's open sub-issues that the build affects.
 
 `test/conventions_test.rb` fails on a `lib/` file without a test, and on a file that isn't Ruby,
 shell (`sh`, `bash`, `zsh`) or one of the environment's file types, judged by extension and

@@ -21,6 +21,9 @@ macOS dev environment managed with chezmoi. `README.md` explains the layout.
   request for merge, tick what it met on the issue, correct the issue and epic where the build
   differs, and comment on both with the pull request. Add `Closes #<number>` to the pull request
   when every criterion left on the issue is met.
+- Also before offering it for merge, check the open sub-issues of its epic against what was built
+  and revise those the build affects, without asking. The comment on the epic lists each one
+  touched, or says that none was affected.
 - Test first: write a failing Minitest test, then the code that passes it.
 - Logic goes in `lib/<path>.rb` with its test in `test/<path>_test.rb`; `bin/` commands stay thin.
 - `bundle exec rake` must pass before a commit. It validates the specs and runs the tests.

@@ -1,6 +1,6 @@
 # Writing the epic (parent issue)
 
-Read this at step 1 (Draft the epic). It says what the epic body must hold, where each part comes from in OpenSpec, SpecKit or a plan session, and how to check the draft before presenting it.
+Read this at step 1 (Draft the epic). It says what the epic body must hold, where each part comes from in a user story, SpecKit or a plan session, and how to check the draft before presenting it.
 
 ## Contents
 
@@ -41,7 +41,7 @@ Keep the first screen self-sufficient. Use this order and omit nothing that has 
 **Out:** <carried over from the source, or "Not specified in source">
 
 ## Source of truth
-- 📎 <path to the change folder or specs/<NNN-name>/ or plan file> (the files win over this issue)
+- 📎 <link to the user story, or path to specs/<NNN-name>/ or plan file> (the source wins over this issue)
 - Source type: OpenSpec | SpecKit | Plan session. If plan session: "Acceptance criteria inferred from the plan, not from a spec."
 
 ## Roadmap
@@ -61,15 +61,15 @@ Progress is not written into the body. GitHub shows sub-issue progress on the pa
 
 ## 3. Where each section comes from
 
-| Epic section | OpenSpec (`openspec/changes/<name>/`) | SpecKit (`specs/<NNN-name>/`) | Plan session |
+| Epic section | OpenSpec (user story and exploration) | SpecKit (`specs/<NNN-name>/`) | Plan session |
 |---|---|---|---|
-| Goal | `proposal.md` → **Why** | `spec.md` → opening of User Scenarios, the Input line, the P1 story's "Why this priority" | the plan's stated goal |
-| Done when | Delta-spec scenarios (WHEN/THEN) at capability level, plus **What Changes** items marked **BREAKING** that need a check | **Success Criteria** (`SC-001`…, already measurable and technology-agnostic) and the P1 story's **Independent Test** | the plan's verification step; if none, say "no verification stated" |
-| Scope In | **What Changes**, **Capabilities** (New/Modified) | Functional Requirements grouped by story, **Key Entities** | the plan's steps, grouped |
-| Scope Out | not-in-scope text in `proposal.md`, if present | **Assumptions** and any explicit exclusions | anything the plan rules out |
-| Source of truth | the change folder | the `specs/<NNN-name>/` folder | the saved plan file, else a short excerpt |
-| Roadmap | `design.md` ordering and `tasks.md` | `plan.md` ordering, `tasks.md` phases and `[P]` markers | the plan's stated order |
-| Risks | **Impact**, `design.md` risks | `[NEEDS CLARIFICATION]`, **Edge Cases**, `/speckit.analyze` findings, constitution conflicts | caveats in the plan |
+| Goal | the story's need and why now | `spec.md` → opening of User Scenarios, the Input line, the P1 story's "Why this priority" | the plan's stated goal |
+| Done when | the story's acceptance criteria | **Success Criteria** (`SC-001`…, already measurable and technology-agnostic) and the P1 story's **Independent Test** | the plan's verification step; if none, say "no verification stated" |
+| Scope In | what the story asks for, as the exploration settled it | Functional Requirements grouped by story, **Key Entities** | the plan's steps, grouped |
+| Scope Out | what the story or the exploration ruled out | **Assumptions** and any explicit exclusions | anything the plan rules out |
+| Source of truth | a link to the story | the `specs/<NNN-name>/` folder | the saved plan file, else a short excerpt |
+| Roadmap | the ordering found while exploring | `plan.md` ordering, `tasks.md` phases and `[P]` markers | the plan's stated order |
+| Risks | risks and open questions from the exploration | `[NEEDS CLARIFICATION]`, **Edge Cases**, `/speckit.analyze` findings, constitution conflicts | caveats in the plan |
 
 Cite identifiers (`SC-001`, a requirement name, a story number) rather than copying paragraphs. A reviewer can then trace "Done when" to the spec in one hop.
 
@@ -78,9 +78,9 @@ Cite identifiers (`SC-001`, a requirement name, a story number) rather than copy
 Slice by outcome, not by layer. A story that cuts across database, API and UI is one slice; "do the database for everything" is a layer and delays the first working test.
 
 - **SpecKit:** one sub-issue per user story is the default cut. Stories are prioritized (P1, P2, P3) and each is defined as independently testable and deployable, so a P1 slice is already an MVP. Put shared setup and foundational tasks (the early `tasks.md` phases) in their own first-wave issue, since every story depends on them.
-- **OpenSpec:** cut by delta-spec requirement (or a coherent group of requirements), not by `tasks.md` section. OpenSpec's `tasks.md` has no story layer and its headings are usually layers (Data, Rendering, UI, Cleanup), so copying them gives issues that deliver nothing a user can check on their own. Worked example: for a daily email digest, "a user with unread notifications gets one digest" owns its migration, rendering and scheduler tasks; "one-click unsubscribe" and "preferences UI" are their own issues; removing a legacy setting stays a separate cleanup issue because it is not a user-facing requirement. If a slice grows past about 6 tasks, split it by scenario, not by layer.
+- **OpenSpec:** cut the user story by outcome: one acceptance criterion, or a coherent group of them, per sub-issue, and each criterion in exactly one. No change or task list exists yet. Worked example: for a daily email digest, "a user with unread notifications gets one digest", "one-click unsubscribe" and "preferences UI" are separate issues; removing a legacy setting stays a separate cleanup issue because it is not a user-facing outcome. A sub-issue should be small enough for one change and one pull request.
 - **Enabler issues:** shared setup that several slices need (a migration, a token helper) may be its own issue. Title it as an enabler and say which slices it unblocks, so the roadmap shows why it comes first. Sources agree layer splits are the main anti-pattern but differ on strictness: a split that is vertical in layers yet delivers no user value is still horizontal, so judge by value, not only by layers.
-- **Test-first inside each issue:** keep the test task ahead of the implementation task in the checklist, as `tasks.md` orders them. Acceptance criteria in the issue are the Given/When/Then or WHEN/THEN scenarios from the spec for that slice, so "done" for the issue is "its scenarios pass".
+- **Done for an issue is "its criteria pass".** SpecKit and plan sessions also carry a checklist, test task ahead of implementation, with the slice's Given/When/Then scenarios as criteria.
 - **Stay flat.** One level of sub-issues under the epic. Nest only when a single slice itself exceeds a few issues. GitHub allows up to 100 sub-issues per parent and 8 levels, but a roadmap read at the epic level breaks down well before that.
 - **Slice by persona or ordered step** only when the spec has no stories; both Atlassian and Asana offer these as ways to break an epic down, and neither calls them rules.
 
@@ -88,7 +88,8 @@ Slice by outcome, not by layer. A story that cuts across database, API and UI is
 
 Before drafting, count: issues you would create, and rough calendar effort from the plan.
 
-- **Fewer than about 3 issues, or effort of days:** the work may be a single issue, not an epic. Atlassian is explicit that not every story needs an epic. Ask before drafting the full epic: offer (a) a single issue with the tasks as a checklist or (b) the epic anyway, and wait for the answer. Do not refuse and do not decide for the user: the skill promised an epic at the handoff, and the user decides. The one-line result goes first in the draft as `**Sizing:**`, never in the review Notes.
+- **OpenSpec work that fits one sub-issue:** add it to an open epic that fits, or offer an epic with one sub-issue. Every change needs an issue under an epic, so a single issue on its own is not offered.
+- **Fewer than about 3 issues, or effort of days (SpecKit, plan session):** the work may be a single issue, not an epic. Atlassian is explicit that not every story needs an epic. Ask before drafting the full epic: offer (a) a single issue with the tasks as a checklist or (b) the epic anyway, and wait for the answer. Do not refuse and do not decide for the user: the skill promised an epic at the handoff, and the user decides. The one-line result goes first in the draft as `**Sizing:**`, never in the review Notes.
 - **Weeks to a few months, several issues:** the normal case.
 - **More than about 15 issues, or several quarters of work:** the change is probably an initiative holding several epics. Propose splitting by user story groups or capability, with one epic per deliverable outcome. Asana's guide suggests 1 to 4 months as the span of an epic.
 - **Over 100 sub-issues:** the hard GitHub limit; split.
