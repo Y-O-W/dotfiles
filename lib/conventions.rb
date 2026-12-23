@@ -16,7 +16,7 @@ module Conventions
     ".rb", ".rake", ".ru", ".gemspec", ".erb",           # Ruby and Rails
     ".sh", ".bash", ".zsh",                              # shell
     ".vim", ".ghostty", ".plist", ".toml",               # tool configuration
-    ".json", ".yml", ".yaml", ".lock",                   # data
+    ".json", ".yml", ".yaml", ".lock", ".sig",           # data
     ".md", ".txt", ".html", ".css", ".svg", ".png"       # documents and assets
   ].freeze
 

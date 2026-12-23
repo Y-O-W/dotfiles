@@ -1,0 +1,30 @@
+name: Spec gate
+
+# pull_request_target takes this file from main, so a pull request can't edit or skip
+# its own check. It is safe only while nothing from the head is checked out or run.
+on:
+  pull_request_target:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  spec-gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: ruby/setup-ruby@v1
+      - name: Fetch the pull request head as data
+        env:
+          NUMBER: ${{ github.event.pull_request.number }}
+        run: git fetch origin "refs/pull/$NUMBER/head"
+      - name: Check
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: bin/spec-gate check --base "$BASE_SHA" --head "$HEAD_SHA"

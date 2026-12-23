@@ -210,14 +210,46 @@ bundle exec rake test                # tests only
 ```
 
 1. **Spec:** propose a change with `/openspec-propose`; it lands in `openspec/changes/`.
-2. **Test:** write the failing test in `test/<path>_test.rb`.
-3. **Code:** implement in `lib/<path>.rb` until it passes. Commands in `bin/` stay thin.
-4. **Archive** the change with `/openspec-archive-change`, which updates `openspec/specs/`.
+2. **Approve:** the owner reads it and runs `bin/spec-gate approve <change>`.
+3. **Test:** write the failing test in `test/<path>_test.rb`.
+4. **Code:** implement in `lib/<path>.rb` until it passes. Commands in `bin/` stay thin.
+5. **Archive** the change with `/openspec-archive-change`, which updates `openspec/specs/`, in the
+   same pull request. Until then `check` still lists the files.
 
 `test/conventions_test.rb` fails on a `lib/` file without a test, and on a file that isn't Ruby,
 shell (`sh`, `bash`, `zsh`) or one of the environment's file types, judged by extension and
 shebang. The list is in `lib/conventions.rb`. CI (`.github/workflows/ci.yml`) runs `rake` on every PR, on Ubuntu and macOS. It can't check that
-the test or the spec came first.
+the test came first.
+
+### Approval gate
+
+Any code or config change needs an OpenSpec change the owner has signed, whether or not behaviour
+changes. A signed change counts only in the pull request that archives it, so implement and archive
+it together, and split large work into several changes. Free to edit: `LICENSE`, `README.md` (not under a hidden folder, `skills/`, `home/` or
+`openspec/`) and the files in `openspec/changes/` and `openspec/waivers/`. Every other file needs
+approval, other documentation included. Main specs change only through an archive. The agent
+never signs.
+
+```sh
+bin/spec-gate check [--base <ref>] [--head <ref>]   # what still needs approval (base: origin/main)
+bin/spec-gate approve <change>                      # sign a change's plan, then commit approval.sig
+bin/spec-gate waive "<reason>" [--base <ref>]       # for a small fix: commit it, sign, commit the waiver
+```
+
+`check` judges commits, not the working tree. Ticking a task keeps a plan's signature; any other
+edit of the plan needs a new one. A waiver stops counting when a file it covers changes.
+`.github/workflows/spec-gate.yml` runs `check` on every PR with the code and keys from `main`.
+
+**The approval key**, once. Give it a passphrase and use it for nothing else:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/spec_approval -C spec-approval
+echo "owner namespaces=\"spec-gate\" $(cut -d' ' -f1,2 ~/.ssh/spec_approval.pub)" >> openspec/allowed_signers
+```
+
+Never add it to an SSH agent, and never make it a 1Password SSH Key item: signing refuses a key
+that an agent holds. The passphrase may be kept in 1Password as an ordinary item. `SPEC_GATE_KEY`
+points at a key elsewhere. A lost key means adding a new one in a PR merged with the admin bypass.
 
 **Another language** only if Ruby can't do the job: add the file and the reason to
 `test/exceptions.txt`. The Python that predates the rule is in `test/grandfathered.txt`; remove a
