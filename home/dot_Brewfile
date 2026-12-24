@@ -62,6 +62,8 @@ brew "wget"
 brew "zsh"
 # Supabase CLI
 brew "supabase/tap/supabase", trusted: true
+# OpenAI's coding agent that runs in your terminal
+cask "codex"
 # Terminal emulator that uses platform-native UI and GPU acceleration
 cask "ghostty"
 # Scientific and technical publishing system built on Pandoc
@@ -76,6 +78,8 @@ vscode "ms-python.debugpy"
 vscode "ms-python.python"
 vscode "ms-python.vscode-pylance"
 vscode "ms-python.vscode-python-envs"
+vscode "openai.chatgpt"
+vscode "openai.codex-audio"
 vscode "quarto.quarto"
 vscode "shopify.ruby-lsp"
 uv "mistral-vibe"
