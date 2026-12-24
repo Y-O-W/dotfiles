@@ -186,6 +186,7 @@ reading code, reviewing the agent's diffs and running a single test by hand.
   | `marcoroth.herb-lsp` | ERB: Herb language server and linter |
   | `bradlc.vscode-tailwindcss` | Tailwind classes; `erb` is a default language, so no `includeLanguages` |
   | `anthropic.claude-code` | Claude Code: diffs in the editor, selection shared with the CLI |
+  | `openai.chatgpt`, `openai.codex-audio` | Codex, the second coding agent (CLI: the `codex` cask); `codex-audio` comes with it |
   | `ms-ossdata.vscode-pgsql` | PostgreSQL; `savePassword` is off so no password lands in the tracked settings |
   | `ms-python.*` (4), `quarto.quarto` | Python, Quarto |
 
