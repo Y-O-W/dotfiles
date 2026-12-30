@@ -8,14 +8,14 @@
 
 ## 2. Trial
 
-- [ ] 2.1 Ask the owner before creating the throwaway repositories
-- [ ] 2.2 Run the direct path on a copy of dotfiles: documentation passes, a code change fails
-- [ ] 2.3 Call it from a public and a private repository with the same two pull requests, and record the Actions policy the public one needed
-- [ ] 2.4 Ask the owner to delete the throwaway repositories
+- [x] 2.1 Ask the owner before creating the throwaway repositories
+- [x] 2.2 Run the direct path on a copy of dotfiles: documentation passes, a code change fails
+- [x] 2.3 Call it from a public and a private repository with the same two pull requests, and record the Actions policy the public one needed
+- [x] 2.4 Ask the owner to delete the throwaway repositories
 
 ## 3. Documentation
 
-- [ ] 3.1 Document in `README.md` the caller file, the check to require, the Actions policy as tried, and that the pin is a commit of `main`
+- [x] 3.1 Document in `README.md` the caller file, the check to require, the Actions policy as tried, and that the pin is a commit of `main`
 
 ## 4. Finish
 
