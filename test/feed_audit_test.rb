@@ -97,11 +97,20 @@ class FeedAuditTest < Minitest::Test
     write(File.join(@dir, "feed.tsv"), [columns, *rows].map { |row| "#{row.join("\t")}\n" }.join)
     write(File.join(@dir, "bare.tsv"), "id\tbrand\n1\tAcme\n")
 
-    output, status = run_in(@dir, "uv", "run", "--quiet", "--no-project", "--with", "pandas>=2",
-                            "--with", "openpyxl", "python", "-c", DRIVER, SCRIPT,
-                            extra_env: { "UV_CACHE_DIR" => uv_cache })
+    output, status = run_in(@dir, locked_python, "-c", DRIVER, SCRIPT)
     assert status.success?, output
     output.force_encoding(Encoding::UTF_8)
+  end
+
+  # The interpreter of the script's own environment, with the versions its lockfile records.
+  def locked_python
+    cache = { "UV_CACHE_DIR" => uv_cache }
+    output, status = run_in(@dir, "uv", "sync", "--quiet", "--locked", "--script", SCRIPT, extra_env: cache)
+    assert status.success?, output
+
+    output, status = run_in(@dir, "uv", "python", "find", "--script", SCRIPT, extra_env: cache)
+    assert status.success?, output
+    output.lines.last.strip
   end
 
   # The sandbox HOME is empty; without the real cache every run would download pandas.
