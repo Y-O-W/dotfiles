@@ -9,8 +9,8 @@
 
 ## 2. Trial
 
-- [ ] 2.1 Ask the owner before pushing the branch
-- [ ] 2.2 In a temporary folder, link `spec-gate` from GitHub at the branch commit and confirm that a new change gets its rules
+- [x] 2.1 Ask the owner before pushing the branch
+- [x] 2.2 In a temporary folder, link `spec-gate` from GitHub at the branch commit and confirm that a new change gets its rules
 
 ## 3. Documentation
 
