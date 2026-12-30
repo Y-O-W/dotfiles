@@ -189,6 +189,9 @@ installs, configures or can't work without. Ask in this order; the first yes dec
 | **Pinned** | a new version changes a file it generates for committing, or the result of a required check, or a new major needs a manual migration | A tracked file names an exact version, or a version line with the reason. It is raised regularly, by a commit. |
 | **Latest** | none of these | No pin. |
 
+A runtime is pinned to an exact version. PostgreSQL is the one exception: the Brewfile can't name a
+patch release, and no required check or committed file depends on one.
+
 A pin applies **only where the shared result is produced**. A tool that matters to a required check
 is pinned in CI, and the Mac may run something newer, so a local run can disagree with CI. A file
 that only records what a machine has, such as the Brewfile snapshot, is not a generated result.
@@ -217,20 +220,16 @@ default model in the Claude Code settings is a setting, not a tool ([Claude Code
 |---|---|---|---|
 | Ruby | exact | `home/dot_ruby-version`, for the Mac and CI | runs the code and its tests |
 | PostgreSQL | lines 15 and 17 | `home/dot_Brewfile` | a new major needs `pg_upgrade` or a dump and restore |
-| Node | line 26, in CI | `ci.yml` | runs OpenSpec there |
+| Node | exact, in CI | `ci.yml` | runs OpenSpec there |
+| Python | exact, in CI | `ci.yml` | runs tests in a required check |
+| `uv` | exact, in CI | `ci.yml` | runs tests in a required check |
+| `shellcheck` | exact, in CI, with its checksums | `ci.yml` | lints in a required check |
 | chezmoi | exact, in CI | `ci.yml` | the tests run it |
 | GitHub Actions | major line; `setup-uv` exact | `.github/workflows/` | they run the required checks; a major tag is meant to bring no breaking change |
 | `brand-tokens` skill | tag | `home/.chezmoiexternal.toml` | it generates token files that are committed |
 | Obsidian skills | commit | `vendor/kepano-obsidian-skills/UPSTREAM.md` | their files are committed here |
 | Spec gate and preset, in other repos | commit of `main` | their workflow and `openspec/config.yaml` | they decide a required check |
 | OpenSpec | **not exact yet:** `^2` in CI, none on the Mac | `ci.yml` | generates the committed skills, so it needs one exact version on both ([#87](https://github.com/Y-O-W/dotfiles/issues/87)) |
-| `uv` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
-| `python3` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
-| `shellcheck` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | lints in a required check |
-
-This Mac also has a standalone `uv` in `~/.local/bin`, which comes first on `PATH` and which
-nothing here updates ([#158](https://github.com/Y-O-W/dotfiles/issues/158)). A new machine gets
-`uv` from `brew bundle`.
 
 **Lockfile:**
 
@@ -238,7 +237,7 @@ nothing here updates ([#158](https://github.com/Y-O-W/dotfiles/issues/158)). A n
 |---|---|
 | `minitest`, `rake` | `Gemfile.lock` |
 | the gems of the `brand-tokens` scripts | the `Gemfile.lock` of its own repo |
-| `pandas`, `openpyxl` (skill scripts) | **none yet** ([#158](https://github.com/Y-O-W/dotfiles/issues/158)) |
+| `pandas`, `openpyxl` (skill scripts) | a `.py.lock` beside each script in `home/private_dot_claude/skills/shopping-feed-audit/scripts/`, made by `uv lock --script` |
 
 ## Editor
 

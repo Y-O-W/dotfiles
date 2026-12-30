@@ -40,6 +40,7 @@ class CiWorkflowTest < Minitest::Test
 
   def declares_dependencies?(path, source)
     return source.match?(%r{^# /// script$}) if path.end_with?(".py")
+    return true if path.end_with?(".py.lock")
 
     path.start_with?("test/") && path.end_with?(".rb") && source.include?('"--with"')
   end

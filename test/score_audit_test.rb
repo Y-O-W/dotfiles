@@ -19,7 +19,7 @@ class ScoreAuditTest < Minitest::Test
     write(File.join(@dir, "report.csv"), "Name: Short title\nid\n#{IDS.join("\n")}\n")
     write(File.join(@dir, "map.json"), JSON.generate("Short title" => "title/short"))
 
-    output, status = run_in(@dir, "uv", "run", "--quiet", SCRIPT, "audit/issues.csv", "report.csv",
+    output, status = run_in(@dir, "uv", "run", "--quiet", "--locked", SCRIPT, "audit/issues.csv", "report.csv",
                             "--issue-map", "map.json", "--out", "out",
                             extra_env: { "UV_CACHE_DIR" => uv_cache })
 
