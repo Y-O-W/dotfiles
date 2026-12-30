@@ -1,11 +1,12 @@
 # frozen_string_literal: true
 
 require "test_helper"
-require "yaml"
+require "shared_rules"
 
 # Spec: openspec "change-tracking", the rules an agent is given.
 class ChangeTrackingTest < Minitest::Test
-  ROOT = File.expand_path("..", __dir__)
+  include SharedRules
+
   LINES = ["Epic: #<number>", "Issue: #<number>"].freeze
 
   def test_agents_md_requires_an_epic_and_an_issue_named_in_the_proposal
@@ -18,16 +19,16 @@ class ChangeTrackingTest < Minitest::Test
   end
 
   def test_the_proposal_is_asked_for_both_lines
-    assert_includes_all config.dig("rules", "proposal").join(" "), *LINES
+    assert_includes_all shared_rules.fetch(:proposal).join(" "), *LINES
   end
 
   def test_the_tasks_are_asked_for_the_follow_up
-    assert_includes_all config.dig("rules", "tasks").join(" "), "Workflow follow-up", "issue", "epic", "comment"
+    assert_includes_all shared_rules.fetch(:tasks).join(" "), "Workflow follow-up", "issue", "epic", "comment"
   end
 
   def test_applying_and_archiving_are_guided_to_update_and_comment
     %w[apply archive].each do |operation|
-      guidance = config.dig("operations", operation, "guidance").to_a.join(" ")
+      guidance = shared_rules.fetch(operation.to_sym).join(" ")
 
       assert_includes_all guidance, "issue", "epic", "comment", "Closes #<number>"
     end
@@ -38,7 +39,7 @@ class ChangeTrackingTest < Minitest::Test
   end
 
   def test_archiving_is_guided_to_revise_the_open_sub_issues
-    guidance = config.dig("operations", "archive", "guidance").to_a.join(" ")
+    guidance = shared_rules.fetch(:archive).join(" ")
 
     assert_includes_all guidance, "open sub-issues", "without asking", "close as not planned only after the merge",
                         "lists every sub-issue", "sign", "roadmap", "blocked-by", "new sub-issue"
@@ -48,10 +49,6 @@ class ChangeTrackingTest < Minitest::Test
 
   def agents
     File.read(File.join(ROOT, "AGENTS.md"), encoding: "UTF-8").gsub(/\s+/, " ")
-  end
-
-  def config
-    YAML.safe_load_file(File.join(ROOT, "openspec/config.yaml"))
   end
 
   def assert_includes_all(text, *phrases)

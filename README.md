@@ -282,6 +282,20 @@ check then never passes. Raising the pin there needs approval like any change. R
 private one needs none. The pull request that adds the file is not checked, so merge it before
 requiring the check.
 
+**The shared rules** for changes are the OpenSpec preset `presets/spec-gate.yaml`: the epic and
+issue lines, the failing test first where there is behaviour to test, and the apply and archive
+guidance. `openspec/config.yaml` here links it by path. Another repository links it with OpenSpec
+2.4.0 or later:
+
+```sh
+openspec preset add spec-gate https://github.com/Y-O-W/dotfiles   # pins the latest commit of main
+openspec preset update                                           # later: move to the newest one
+```
+
+Changes created from then on get these rules, followed by the repository's own. The pin is kept in
+`openspec/config.yaml`, so adding or raising it needs approval there. The rules are advice to the
+agent: linking the preset does not switch the gate on, the workflow and the required check do.
+
 **The approval key**, once. Give it a passphrase and use it for nothing else:
 
 ```sh
