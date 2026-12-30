@@ -6,8 +6,8 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
 
 [New machine](#set-up-a-new-machine) · [Daily workflow](#daily-workflow) ·
 [What's managed](#whats-managed) · [Shell](#shell) · [Git hooks](#git-hooks) ·
-[Claude Code](#claude-code) · [Dev environment](#dev-environment) · [Editor](#editor) ·
-[Code in this repo](#code-in-this-repo) ·
+[Claude Code](#claude-code) · [Dev environment](#dev-environment) ·
+[Version policy](#version-policy) · [Editor](#editor) · [Code in this repo](#code-in-this-repo) ·
 [Shell scripts](#shell-scripts) · [Reference](#reference) · [History](#history-and-gotchas)
 
 ## Set up a new machine
@@ -24,7 +24,8 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
    ```
 4. Clone and apply. You're asked once for your 42 login, your 42 and personal emails, and optionally
    a work organization and its email, kept in `~/.config/chezmoi/chezmoi.toml` and never committed. The apply also runs the
-   [setup scripts](#whats-managed).
+   [setup scripts](#whats-managed); their `brew bundle` installs VS Code too when `code` is not on
+   `PATH`.
    ```sh
    git clone https://github.com/Y-O-W/dotfiles.git ~/Developer/personal/dotfiles
    brew install chezmoi
@@ -33,6 +34,11 @@ Homebrew, Ruby, VS Code, Ghostty, SSH, and Claude Code config, skills and hooks.
 5. Finish by hand:
    - `gh auth login`, for the git credential helper and `$GITHUB_USERNAME`.
    - `git config --local agent.protectMain true` in this repo ([protect-main](#git-hooks)).
+   - Install Claude Code with its native installer, which updates itself, then run `claude` to
+     sign in:
+     ```sh
+     curl -fsSL https://claude.ai/install.sh | bash
+     ```
    - `/auto-mode-setup` in a Claude Code session in the repo that needs it
      ([`autoMode`](#claude-code)).
 
@@ -170,6 +176,69 @@ to copy them out of Desktop's cache).
     updates and a fresh Brewfile snapshot.
   - Only reports Ruby minor or major bumps, PostgreSQL major bumps (need `pg_upgrade` or a dump
     and restore) and Rails (pinned per project).
+
+## Version policy
+
+This applies to all my repos; `dotfiles` is where it is written down
+([#84](https://github.com/Y-O-W/dotfiles/issues/84)). It covers every tool and library a repo
+installs, configures or can't work without. Ask in this order; the first yes decides.
+
+| Category | It is in it when | Rule |
+|---|---|---|
+| **Lockfile** | the code imports it | A lockfile records the version, which moves through a pull request. |
+| **Pinned** | a new version changes a file it generates for committing, or the result of a required check, or a new major needs a manual migration | A tracked file names an exact version, or a version line with the reason. It is raised regularly, by a commit. |
+| **Latest** | none of these | No pin. |
+
+A pin applies **only where the shared result is produced**. A tool that matters to a required check
+is pinned in CI, and the Mac may run something newer, so a local run can disagree with CI. A file
+that only records what a machine has, such as the Brewfile snapshot, is not a generated result.
+
+### This repo
+
+Everything is **latest** unless a table below lists it. That covers the Brewfile (formulae, casks,
+VS Code extensions, `uv` tools and npm globals) and these, installed outside it:
+
+| Tool | Installed by | Updated by |
+|---|---|---|
+| Xcode Command Line Tools | [setup](#set-up-a-new-machine) step 1 | macOS Software Update |
+| Homebrew | setup step 2 | `brew update` |
+| VS Code | `brew bundle`, when `code` is missing | itself |
+| Claude Code | setup step 5 | itself |
+| Claude Code plugins | Claude Code, as listed in the settings base | Claude Code |
+| oh-my-zsh and its two plugins | setup script | `omz update`; the plugins by `bin/update-dev-versions` |
+| `rails` and `ruby-lsp` gems | setup script and `rbenv-default-gems`, per Ruby | `gem update`, by hand |
+
+`python-tk@3.14` and `openssl@3` stay on those lines, although Homebrew has 3.15 and 4. The
+default model in the Claude Code settings is a setting, not a tool ([Claude Code](#claude-code)).
+
+**Pinned:**
+
+| Tool | Pin | Recorded in | Why |
+|---|---|---|---|
+| Ruby | exact | `home/dot_ruby-version`, for the Mac and CI | runs the code and its tests |
+| PostgreSQL | lines 15 and 17 | `home/dot_Brewfile` | a new major needs `pg_upgrade` or a dump and restore |
+| Node | line 26, in CI | `ci.yml` | runs OpenSpec there |
+| chezmoi | exact, in CI | `ci.yml` | the tests run it |
+| GitHub Actions | major line; `setup-uv` exact | `.github/workflows/` | they run the required checks; a major tag is meant to bring no breaking change |
+| `brand-tokens` skill | tag | `home/.chezmoiexternal.toml` | it generates token files that are committed |
+| Obsidian skills | commit | `vendor/kepano-obsidian-skills/UPSTREAM.md` | their files are committed here |
+| Spec gate and preset, in other repos | commit of `main` | their workflow and `openspec/config.yaml` | they decide a required check |
+| OpenSpec | **not exact yet:** `^2` in CI, none on the Mac | `ci.yml` | generates the committed skills, so it needs one exact version on both ([#87](https://github.com/Y-O-W/dotfiles/issues/87)) |
+| `uv` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
+| `python3` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
+| `shellcheck` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | lints in a required check |
+
+This Mac also has a standalone `uv` in `~/.local/bin`, which comes first on `PATH` and which
+nothing here updates ([#158](https://github.com/Y-O-W/dotfiles/issues/158)). A new machine gets
+`uv` from `brew bundle`.
+
+**Lockfile:**
+
+| Libraries | Lockfile |
+|---|---|
+| `minitest`, `rake` | `Gemfile.lock` |
+| the gems of the `brand-tokens` scripts | the `Gemfile.lock` of its own repo |
+| `pandas`, `openpyxl` (skill scripts) | **none yet** ([#158](https://github.com/Y-O-W/dotfiles/issues/158)) |
 
 ## Editor
 
