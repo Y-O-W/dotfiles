@@ -12,5 +12,5 @@
 
 ## 3. Finish
 
-- [ ] 3.1 Workflow follow-up: tick, correct and comment the issue and epic with the pull request, and check the epic's open sub-issues
+- [x] 3.1 Workflow follow-up: tick, correct and comment the issue and epic with the pull request, and check the epic's open sub-issues
 - [x] 3.2 End with `bundle exec rake`
