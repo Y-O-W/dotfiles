@@ -224,12 +224,13 @@ default model in the Claude Code settings is a setting, not a tool ([Claude Code
 | Obsidian skills | commit | `vendor/kepano-obsidian-skills/UPSTREAM.md` | their files are committed here |
 | Spec gate and preset, in other repos | commit of `main` | their workflow and `openspec/config.yaml` | they decide a required check |
 | OpenSpec | **not exact yet:** `^2` in CI, none on the Mac | `ci.yml` | generates the committed skills, so it needs one exact version on both ([#87](https://github.com/Y-O-W/dotfiles/issues/87)) |
-| `uv` | **none yet** in CI | | runs tests in a required check |
-| `python3` | **none yet** in CI | | runs tests in a required check |
-| `shellcheck` | **none yet** in CI | | lints in a required check |
+| `uv` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
+| `python3` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | runs tests in a required check |
+| `shellcheck` | **none yet** in CI | [#158](https://github.com/Y-O-W/dotfiles/issues/158) | lints in a required check |
 
 This Mac also has a standalone `uv` in `~/.local/bin`, which comes first on `PATH` and which
-nothing here updates. A new machine gets `uv` from `brew bundle`.
+nothing here updates ([#158](https://github.com/Y-O-W/dotfiles/issues/158)). A new machine gets
+`uv` from `brew bundle`.
 
 **Lockfile:**
 
@@ -237,7 +238,7 @@ nothing here updates. A new machine gets `uv` from `brew bundle`.
 |---|---|
 | `minitest`, `rake` | `Gemfile.lock` |
 | the gems of the `brand-tokens` scripts | the `Gemfile.lock` of its own repo |
-| `pandas`, `openpyxl` (skill scripts) | **none yet**; `uv lock --script` writes one |
+| `pandas`, `openpyxl` (skill scripts) | **none yet** ([#158](https://github.com/Y-O-W/dotfiles/issues/158)) |
 
 ## Editor
 
