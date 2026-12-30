@@ -39,7 +39,7 @@
 ## 4. Check
 
 - [x] 4.1 Run `bundle exec rake` and verify it passes.
-- [ ] 4.2 On the pull request, verify both CI runs pass and their logs show the pinned versions.
+- [x] 4.2 On the pull request, verify both CI runs pass and their logs show the pinned versions.
 
 ## Workflow follow-up
 
