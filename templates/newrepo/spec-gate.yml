@@ -1,0 +1,9 @@
+name: Spec gate
+on:
+  pull_request_target:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  spec-gate:
+    uses: Y-O-W/dotfiles/.github/workflows/spec-gate.yml@<full commit hash>

@@ -368,13 +368,21 @@ That includes the shebang: the scripts that start with `#!/bin/bash` keep it, de
 | `chezmoi unmanaged <path>…` | untracked files under a path (always give a path) |
 | `bin/sync-dotfiles [<path>… \| --all]` | report or pull local drift |
 | `bin/update-dev-versions` | bump versions ([Dev environment](#dev-environment)) |
-| `bin/newrepo <name> --public\|--private` | create a GitHub repo set up for an AI coding agent |
+| `bin/newrepo <name> --public\|--private --purpose "<one line>"` | create a GitHub repo set up for an AI coding agent |
 
 **`bin/newrepo`** creates `./<name>` with a README, a baseline `.gitignore`, a LICENSE (public
-only), `AGENTS.md` from `~/Obsidian/Template/template_agents_md.md`, a one-line `CLAUDE.md` and
-OpenSpec (`openspec init --scope project --tools claude`), and makes the first commit. It then creates the GitHub repo with auto-delete of merged PR branches and
-protects `main`: a ruleset if public, [protect-main](#git-hooks) if private. See `--help` for
-options.
+only), `AGENTS.md` (the name, the purpose and `templates/newrepo/agents.md`), a one-line
+`CLAUDE.md` and OpenSpec. The first commit also puts the repo under the
+[approval gate](#approval-gate): the shared preset, the workflow that calls the gate and the
+`allowed_signers` of dotfiles, all from one commit of its `main`. It then creates the GitHub repo,
+with the purpose as its description and auto-delete of merged PR branches.
+
+- **Public:** the Actions policy that lets the gate run, and a ruleset that requires a pull request
+  and `spec-gate / spec-gate` on an up-to-date branch, with the admin bypass. If GitHub refuses
+  one of the two, the other is still tried and `newrepo` fails, naming what is not set.
+- **Private:** the files and [protect-main](#git-hooks) only. GitHub Free cannot require the check.
+
+It needs OpenSpec 2.4.0 or later and a network, also with `--local-only`. See `--help` for options.
 
 **Dev server ports:** Rails 3000 · Next.js 3001 (`next dev -p 3001`, to avoid Rails) · Vite 5173 ·
 Django 8000 · Flask 5000 (AirPlay Receiver may hold it; then 5001) · Vue CLI/Webpack 8080 ·
