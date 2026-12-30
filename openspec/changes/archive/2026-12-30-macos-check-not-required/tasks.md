@@ -7,7 +7,7 @@ Minitest test.
 
 - [x] 1.1 Save `gh api repos/Y-O-W/dotfiles/rulesets/26270217` to a temporary file and verify that its required checks still include `test (macos-latest)`
 - [x] 1.2 Write the ruleset back without that context, and verify that a diff against the saved copy shows only that entry and `updated_at`
-- [ ] 1.3 Verify on this change's pull request that `test (macos-latest)` still starts or queues, and that `gh pr checks <number> --required` does not list it
+- [x] 1.3 Verify on this change's pull request that `test (macos-latest)` still starts or queues, and that `gh pr checks <number> --required` does not list it
 
 ## 2. Check
 

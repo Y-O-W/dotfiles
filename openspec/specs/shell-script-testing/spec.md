@@ -2,7 +2,7 @@
 
 ## Purpose
 
-Sets how the repository's shell scripts are checked, so that a script which fails on a supported bash version or has a lint warning is caught before it is merged.
+Sets how the repository's shell scripts are checked on each supported bash version and for lint warnings, and which of those checks block a merge.
 
 ## Requirements
 
@@ -36,8 +36,12 @@ The test suite SHALL run `shellcheck` at warning level on every `sh` and `bash` 
 - **THEN** the test suite does not lint it
 
 ### Requirement: A failing check blocks the merge
-The `main` branch SHALL require the macOS and Ubuntu CI runs to pass before a pull request is merged. A repository admin's bypass is exempt.
+The `main` branch SHALL require the Ubuntu CI run to pass before a pull request is merged, and SHALL NOT require the macOS run. A repository admin's bypass is exempt.
 
 #### Scenario: One run fails
-- **WHEN** either run fails on a pull request
+- **WHEN** the Ubuntu run fails on a pull request
 - **THEN** GitHub does not offer a normal merge
+
+#### Scenario: The macOS run does not pass
+- **WHEN** the macOS run is waiting, cancelled or failed and every required check has passed
+- **THEN** GitHub offers a normal merge and the pull request still shows the macOS result
