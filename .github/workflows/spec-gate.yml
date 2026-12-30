@@ -2,9 +2,11 @@ name: Spec gate
 
 # pull_request_target takes this file from main, so a pull request can't edit or skip
 # its own check. It is safe only while nothing from the head is checked out or run.
+# Other repositories call it at a commit hash; the gate's code then comes from that commit.
 on:
   pull_request_target:
     branches: [main]
+  workflow_call:
 
 permissions:
   contents: read
@@ -13,18 +15,42 @@ jobs:
   spec-gate:
     runs-on: ubuntu-latest
     steps:
+      # With an empty repository, the gate's checkout below would take the judged one.
+      - name: Know which commit this workflow is
+        env:
+          GATE_REPOSITORY: ${{ job.workflow_repository }}
+          GATE_SHA: ${{ job.workflow_sha }}
+        run: |
+          if [ -z "$GATE_REPOSITORY" ] || [ -z "$GATE_SHA" ]; then
+            echo "spec-gate: the run does not say which commit this workflow is" >&2
+            exit 1
+          fi
       - uses: actions/checkout@v7
         with:
+          path: judged
           ref: ${{ github.event.pull_request.base.sha }}
           fetch-depth: 0
           persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          path: gate
+          repository: ${{ job.workflow_repository }}
+          ref: ${{ job.workflow_sha }}
+          persist-credentials: false
       - uses: ruby/setup-ruby@v1
+        with:
+          working-directory: gate
+      # A private repository needs the token; the header keeps it out of .git/config.
       - name: Fetch the pull request head as data
+        working-directory: judged
         env:
           NUMBER: ${{ github.event.pull_request.number }}
-        run: git fetch origin "refs/pull/$NUMBER/head"
+          TOKEN: ${{ github.token }}
+        run: |
+          header=$(printf 'x-access-token:%s' "$TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=AUTHORIZATION: basic $header" fetch origin "refs/pull/$NUMBER/head"
       - name: Check
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-        run: bin/spec-gate check --base "$BASE_SHA" --head "$HEAD_SHA"
+        run: gate/bin/spec-gate check --repo judged --base "$BASE_SHA" --head "$HEAD_SHA"

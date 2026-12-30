@@ -261,6 +261,27 @@ A public repo also needs an Actions policy (Settings, Actions, Policies) that al
 `pull_request_target`, and only that, for `.github/workflows/spec-gate.yml`. Without it GitHub
 blocks the run and no check appears on the PR.
 
+**Another repository** runs the same gate by calling that workflow. Add this there as
+`.github/workflows/spec-gate.yml`, and its own `openspec/allowed_signers`:
+
+```yaml
+name: Spec gate
+on:
+  pull_request_target:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  spec-gate:
+    uses: Y-O-W/dotfiles/.github/workflows/spec-gate.yml@<full commit hash>
+```
+
+Pin a commit that is on the `main` of dotfiles: one that only a branch holds can disappear, and the
+check then never passes. Raising the pin there needs approval like any change. Require the check as
+`spec-gate / spec-gate`. A public repository needs the Actions policy above, naming its own file; a
+private one needs none. The pull request that adds the file is not checked, so merge it before
+requiring the check.
+
 **The approval key**, once. Give it a passphrase and use it for nothing else:
 
 ```sh
