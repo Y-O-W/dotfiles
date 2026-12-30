@@ -1,6 +1,11 @@
 schema: spec-driven
 skillsScope: project
 
+# The rules every repository shares are in presets/spec-gate.yaml; OpenSpec puts them first.
+presets:
+  - path: ..
+    use: [spec-gate]
+
 context: |
   New code is Ruby, tested with Minitest. Shell is allowed for what runs on the machine itself.
   Propose another language only if Ruby can't do the job, and say why.
@@ -8,25 +13,6 @@ context: |
   home/ is the chezmoi source root: files there are deployed to $HOME.
 
 rules:
-  proposal:
-    - "Name the epic and the issue under the title with the lines `Epic: #<number>` and `Issue: #<number>`; create the issue under the epic first if there is none"
   tasks:
-    - Put each failing Minitest test before the task that implements it
-    - End with `bundle exec rake`
-    - "Add a Workflow follow-up bullet: tick, correct and comment the issue and epic with the pull request"
-
-operations:
-  apply:
-    guidance:
-      - "Before the pull request is offered for merge, tick what the change met on its issue, correct the issue and epic where the build differs, and comment on both with the pull request"
-      - "Add `Closes #<number>` to the pull request when every criterion left on the issue is met"
-  archive:
-    guidance:
-      - "Archiving does not finish a change: tick, correct and comment its issue and epic with the pull request before it is offered for merge"
-      - "Add `Closes #<number>` to the pull request when every criterion left on the issue is met"
-      - "Check the open sub-issues of the epic against what was built and revise those the build affects, without asking; the comment on the epic lists every sub-issue touched, or says none was affected"
-      - "A later sub-issue already met in full: comment the test for each criterion and add its `Closes #<number>`. Met in part: remove the met criteria and comment. Affected: update its body and comment"
-      - "A sub-issue no longer needed: comment why, and close as not planned only after the merge"
-      - "An affected sub-issue with a proposed change: update that change's plan and ask the owner to sign it again"
-      - "Missing work: finish it in this change if its issue's criteria need it, otherwise file a new sub-issue of the epic in the backlog"
-      - "After revising, correct the epic's roadmap and the blocked-by links between its sub-issues"
+    - Write the tests in Minitest
+    - The project's check is `bundle exec rake`
